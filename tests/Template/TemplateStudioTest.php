@@ -34,7 +34,7 @@ final class TemplateStudioTest extends TestCase
         $this->textTemplate = $this->base.'/templates/message.txt.twig';
         file_put_contents(
             $this->textTemplate,
-            "{{ 'greeting'|trans({}, 'autoresponder', language) }}|{{ 'absence'|trans({}, 'autoresponder', language) }}|{{ 'forwarded_to'|trans({}, 'autoresponder', language) }}|{{ deputyEmail ?? '' }}|{{ organization }}|{{ urls.github ?? '' }}",
+            "{% for lang in render_languages|default([language]) %}{{ 'greeting'|trans({}, 'autoresponder', lang) }}|{{ 'absence'|trans({}, 'autoresponder', lang) }}|{{ 'forwarded_to'|trans({}, 'autoresponder', lang) }}|{{ deputyEmail ?? '' }}|{{ organization }}|{{ urls.github ?? '' }}|{{ department[lang] ?? department.de ?? department }}{% if not loop.last %}---{% endif %}{% endfor %}",
         );
 
         $this->mjmlTemplate = $this->base.'/templates/message.mjml.twig';
@@ -48,6 +48,11 @@ final class TemplateStudioTest extends TestCase
             'greeting: "Hallo"',
             'absence: "abwesend"',
             'forwarded_to: "an %deputy% weitergeleitet"',
+        ]));
+        file_put_contents($this->translations.'/autoresponder.en.yaml', implode("\n", [
+            'greeting: "Hello"',
+            'absence: "away"',
+            'forwarded_to: "forwarded to %deputy%"',
         ]));
 
         $this->dataFile = $this->base.'/data.yaml';
@@ -66,6 +71,9 @@ final class TemplateStudioTest extends TestCase
                     'logo' => 'https://example.com/logo.png',
                     'github' => 'https://github.com/acme',
                     'x' => 'https://x.com/acme',
+                ],
+                'departments' => [
+                    ['de' => 'Verkauf', 'en' => 'Sales'],
                 ],
                 'language' => 'de',
             ],
@@ -93,7 +101,46 @@ final class TemplateStudioTest extends TestCase
         self::assertSame($this->dataFile, $this->studio->defaultDataFile(true));
         self::assertTrue($this->studio->defaultInclusive(true));
         self::assertSame('de', $this->studio->defaultLanguage());
+        self::assertSame(['de'], $this->studio->defaultLanguages());
         self::assertSame('https://example.com/logo.png', $this->studio->defaultLogoUrl());
+    }
+
+    public function testDefaultLanguageListIsPreserved(): void
+    {
+        $studio = new TemplateStudio([
+            'template' => ['language' => ['de', 'en']],
+            'watch' => ['inbox' => ['language' => ['en', 'de']]],
+        ]);
+
+        self::assertSame(['de', 'en'], $studio->defaultLanguages());
+        self::assertSame(['en', 'de'], $studio->defaultLanguages(true));
+    }
+
+    public function testBilingualRenderUsesBothLanguages(): void
+    {
+        $result = $this->studio->render($this->request($this->textTemplate, null, ['de', 'en']));
+
+        self::assertStringContainsString('Hallo', $result->source);
+        self::assertStringContainsString('Hello', $result->source);
+        self::assertSame(['de', 'en'], $result->renderLanguages);
+    }
+
+    public function testDepartmentScalarIsMappedForEnglish(): void
+    {
+        $result = $this->studio->render(new TemplateRenderRequest(
+            $this->textTemplate,
+            null,
+            $this->translations,
+            null,
+            'en',
+            null,
+            '2026-11-10T00:00:00+01:00',
+            '2026-11-17T23:59:59+01:00',
+            true,
+            ['department' => 'Verkauf'],
+        ));
+
+        self::assertStringContainsString('|Sales', $result->source);
     }
 
     public function testRendersTextSourceAndHtml(): void
@@ -175,14 +222,18 @@ final class TemplateStudioTest extends TestCase
         $this->studio->render($this->request($this->base.'/missing.twig'));
     }
 
-    private function request(string $template, ?string $deputy = null): TemplateRenderRequest
-    {
+    /** @param null|list<string>|string $language */
+    private function request(
+        string $template,
+        ?string $deputy = null,
+        array|string|null $language = 'de',
+    ): TemplateRenderRequest {
         return new TemplateRenderRequest(
             $template,
             $this->dataFile,
             $this->translations,
             null,
-            'de',
+            $language,
             $deputy,
             '2026-11-10T00:00:00+01:00',
             '2026-11-17T23:59:59+01:00',

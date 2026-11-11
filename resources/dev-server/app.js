@@ -11,7 +11,7 @@
     renderSeq: 0,
   };
 
-  const controlIds = ["template", "data", "language", "start", "end", "logo"];
+  const controlIds = ["template", "data", "start", "end", "logo"];
 
   function params() {
     const query = new URLSearchParams();
@@ -21,6 +21,13 @@
       if ("" !== value) {
         query.set(id, value);
       }
+    }
+
+    const languages = [...document.querySelectorAll("#language input:checked")]
+      .map((input) => input.value)
+      .filter(Boolean);
+    if (languages.length > 0) {
+      query.set("language", languages.join(","));
     }
 
     // Always send the key: an empty value explicitly clears the state
@@ -61,6 +68,53 @@
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#039;");
+  }
+
+  function valuesOf(value) {
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    return String(value || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function fillLanguages(container, languages, selected, first) {
+    const signature = languages.join("\u0000");
+
+    if (container.dataset.signature !== signature) {
+      const previous = [...container.querySelectorAll("input:checked")].map(
+        (input) => input.value,
+      );
+      container.replaceChildren();
+
+      for (const language of languages) {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = language;
+        label.append(input, document.createTextNode(` ${language}`));
+        container.append(label);
+      }
+
+      container.dataset.signature = signature;
+
+      const keep = previous.length > 0 ? previous : valuesOf(selected);
+      for (const input of container.querySelectorAll("input")) {
+        input.checked = keep.includes(input.value);
+      }
+
+      return;
+    }
+
+    if (first) {
+      const values = valuesOf(selected);
+      for (const input of container.querySelectorAll("input")) {
+        input.checked = values.includes(input.value);
+      }
+    }
   }
 
   function fillSelect(select, items, current, first) {
@@ -117,11 +171,12 @@
     );
     fillSelect($("data"), dataFiles, data.current?.data || "", first);
 
-    const languages = (data.languages || []).map((language) => ({
-      value: language,
-      label: language,
-    }));
-    fillSelect($("language"), languages, data.current?.language || "", first);
+    fillLanguages(
+      $("language"),
+      data.languages || [],
+      data.current?.languages ?? data.current?.language ?? [],
+      first,
+    );
 
     if (first) {
       const current = data.current || {};
@@ -161,7 +216,12 @@
     const rows = [
       ["Kind", data.kind],
       ["Template", data.template],
-      ["Languages", (data.languages || []).join(", ") || "—"],
+      [
+        "Languages",
+        (data.render_languages || []).join(", ") ||
+          (data.languages || []).join(", ") ||
+          "—",
+      ],
     ];
 
     const dl = $("meta");
@@ -286,6 +346,7 @@
   for (const id of controlIds) {
     $(id).addEventListener("change", scheduleRender);
   }
+  $("language").addEventListener("change", scheduleRender);
   $("deputy").addEventListener("input", scheduleRender);
   $("start").addEventListener("change", scheduleRender);
   $("end").addEventListener("change", scheduleRender);

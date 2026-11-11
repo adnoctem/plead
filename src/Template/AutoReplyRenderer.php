@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Template;
 
+use App\Util\LanguageSelection;
 use Symfony\Bridge\Twig\Extension\TranslationExtension;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\Translator;
@@ -14,8 +15,8 @@ use Twig\Loader\FilesystemLoader;
 
 /**
  * Renders autoresponder templates. The sentences live in
- * resources/translations/autoresponder.{locale}.yaml catalogs (the template is pure
- * structure and iterates the available languages); 'de' is the fallback
+ * resources/translations/autoresponder.{locale}.yaml catalogs; a render can
+ * contain one language or an ordered list of languages. 'de' is the fallback
  * locale, so a missing entry never leaks a raw key and never fails a render.
  */
 final class AutoReplyRenderer
@@ -25,17 +26,24 @@ final class AutoReplyRenderer
     /** @var list<string> locales with a catalog, in glob (alphabetical) order */
     private readonly array $languages;
 
+    /** @var list<string> configured default render languages (template.language) */
+    private readonly array $defaultLanguages;
+
     private readonly MjmlConverter $mjmlConverter;
 
+    private readonly DepartmentLabels $departments;
+
     /**
-     * @param null|string           $translationsPath directory with autoresponder.{locale}.yaml
-     *                                                catalogs; null or missing = no languages
-     * @param null|string           $logoUrl          per-install logo (template.urls.logo); a
-     *                                                data-file logo_url may override it
-     * @param null|MjmlConverter    $mjmlConverter    converter for templates that render MJML
-     *                                                markup (detected by the <mjml> output prefix)
-     * @param array<string, string> $urls             template.urls map (logo + social profiles)
-     * @param null|string           $organization     footer organization (template.organization)
+     * @param null|string                 $translationsPath directory with autoresponder.{locale}.yaml
+     *                                                      catalogs; null or missing = no languages
+     * @param null|string                 $logoUrl          per-install logo (template.urls.logo); a
+     *                                                      data-file logo_url may override it
+     * @param null|MjmlConverter          $mjmlConverter    converter for templates that render MJML
+     *                                                      markup (detected by the <mjml> output prefix)
+     * @param array<string, string>       $urls             template.urls map (logo + social profiles)
+     * @param null|string                 $organization     footer organization (template.organization)
+     * @param list<array<string, string>> $departments      template.departments locale maps
+     * @param null|list<string>|string    $defaultLanguages template.language default(s)
      */
     public function __construct(
         private readonly string $templatePath,
@@ -44,7 +52,11 @@ final class AutoReplyRenderer
         ?MjmlConverter $mjmlConverter = null,
         private readonly array $urls = [],
         private readonly ?string $organization = null,
+        array $departments = [],
+        array|string|null $defaultLanguages = null,
     ) {
+        $this->departments = new DepartmentLabels($departments);
+        $this->defaultLanguages = LanguageSelection::normalize($defaultLanguages);
         $this->twig = new Environment(
             new FilesystemLoader(dirname($templatePath)),
             ['autoescape' => false],
@@ -64,6 +76,24 @@ final class AutoReplyRenderer
         return $this->languages;
     }
 
+    /** @return list<string> the configured template.language default(s) */
+    public function defaultLanguages(): array
+    {
+        return $this->defaultLanguages;
+    }
+
+    /**
+     * Resolve the effective ordered language selection for one render.
+     *
+     * @param null|list<string>|string $language
+     *
+     * @return list<string>
+     */
+    public function resolveLanguagesFor(array|string|null $language = null): array
+    {
+        return $this->resolveLanguages($language);
+    }
+
     /** @param array<string, mixed> $context */
     public function render(array $context): string
     {
@@ -73,24 +103,24 @@ final class AutoReplyRenderer
     /**
      * Render an auto-reply message, enriched with template data from a
      * JSON/YAML data file. The scheduling dates, the inclusive flag and the
-     * language list are injected automatically (CLI/configuration is
+     * render languages are injected automatically (CLI/configuration is
      * authoritative over the data file); per-language data values use locale
      * maps resolved as key[lang] ?? key. The logo URL is config-backed but a
      * data-file value may override it.
      *
-     * @param null|string          $language  the render language (e.g. 'de'); null =
-     *                                        first catalog language. The txt template
-     *                                        ignores it and renders every language.
-     * @param array<string, mixed> $extraData inline template data merged over the
-     *                                        data file (used by the inbox); the
-     *                                        schedule values stay authoritative
+     * @param null|list<string>|string $language  one or more render languages;
+     *                                            null/empty = template.language,
+     *                                            then the first catalog
+     * @param array<string, mixed>     $extraData inline template data merged over
+     *                                            the data file (used by the inbox);
+     *                                            schedule values stay authoritative
      */
     public function renderMessage(
         ?string $dataFile,
         ?string $startDate,
         ?string $endDate,
         ?bool $inclusive = null,
-        ?string $language = null,
+        array|string|null $language = null,
         array $extraData = [],
     ): string {
         return $this->convert($this->renderMessageSource(
@@ -108,28 +138,24 @@ final class AutoReplyRenderer
      * what the template studio uses to show the MJML that would be pasted into
      * the try-it-live editor; the production path uses renderMessage().
      *
-     * @param array<string, mixed> $extraData
+     * @param null|list<string>|string $language
+     * @param array<string, mixed>     $extraData
      */
     public function renderMessageSource(
         ?string $dataFile,
         ?string $startDate,
         ?string $endDate,
         ?bool $inclusive = null,
-        ?string $language = null,
+        array|string|null $language = null,
         array $extraData = [],
     ): string {
-        if (null !== $language && !in_array($language, $this->languages, true)) {
-            throw new \RuntimeException(sprintf(
-                'Unknown autoresponder language "%s". Available: %s',
-                $language,
-                implode(', ', $this->languages),
-            ));
-        }
+        $renderLanguages = $this->resolveLanguages($language);
 
         $context = [
             'date' => new \DateTimeImmutable(),
             'languages' => $this->languages,
-            'language' => $language ?? ($this->languages[0] ?? null),
+            'language' => $renderLanguages[0] ?? null,
+            'render_languages' => $renderLanguages,
         ];
         if (null !== $startDate) {
             $context['startDate'] = $startDate;
@@ -162,6 +188,11 @@ final class AutoReplyRenderer
         }
         $context['social_share_networks'] = TemplateUrls::SHARE_NETWORKS;
 
+        // Directory exports only carry the German department label; replace it
+        // with the configured locale map before the template resolves
+        // department[lang] ?? department.de ?? department.
+        $context = $this->withDepartmentLabels($context);
+
         $message = $this->render($context);
 
         // The shipped templates render their sections from the catalogs; an
@@ -192,6 +223,92 @@ final class AutoReplyRenderer
         } catch (\Throwable $e) {
             throw new \RuntimeException(sprintf('Unable to convert the MJML template to HTML: %s', $e->getMessage()), 0, $e);
         }
+    }
+
+    /**
+     * Normalize a requested language selection and validate it against the
+     * catalogs. An explicit selection wins over template.language; the first
+     * catalog is the last fallback.
+     *
+     * @param null|list<string>|string $language
+     *
+     * @return list<string>
+     */
+    private function resolveLanguages(array|string|null $language): array
+    {
+        $requested = LanguageSelection::normalize($language);
+        if ([] === $requested) {
+            $requested = $this->defaultLanguages;
+        }
+        if ([] === $requested && [] !== $this->languages) {
+            $requested = [$this->languages[0]];
+        }
+
+        $unknown = array_values(array_diff($requested, $this->languages));
+        if ([] !== $unknown) {
+            throw new UnknownLanguageException(sprintf(
+                'Unknown autoresponder language "%s". Available: %s',
+                implode(', ', $unknown),
+                implode(', ', $this->languages),
+            ));
+        }
+
+        return $requested;
+    }
+
+    /**
+     * Resolve `data.department` against template.departments.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return array<string, mixed>
+     */
+    private function withDepartmentLabels(array $context): array
+    {
+        if (!array_key_exists('department', $context)) {
+            return $context;
+        }
+
+        $department = $context['department'];
+
+        if (is_string($department)) {
+            $department = trim($department);
+            $match = $this->departments->find($department);
+            $context['department'] = $match ?? $department;
+
+            return $context;
+        }
+
+        if (!is_array($department)) {
+            return $context;
+        }
+
+        if ([] === $department) {
+            $context['department'] = '';
+
+            return $context;
+        }
+
+        $german = $department['de'] ?? null;
+        if (is_string($german)) {
+            $match = $this->departments->find($german);
+            if (null !== $match) {
+                // The explicit map wins for values it carries; the list fills
+                // in locales it does not.
+                $context['department'] = array_merge($match, $department);
+
+                return $context;
+            }
+        }
+
+        // A map without a German key would otherwise render as an array; use
+        // its first label for every language instead.
+        if (!isset($department['de'])) {
+            $first = reset($department);
+            $context['department'] = is_scalar($first) ? (string) $first : '';
+        }
+
+        return $context;
     }
 
     /**

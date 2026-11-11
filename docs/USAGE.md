@@ -70,8 +70,8 @@ watch:
     domain: example.com # for entries that use samAccountName
     timezone: Europe/Berlin # default: process TZ (Plesk exposes no timezone)
     # data_file: /etc/plead/absence-data.yaml
-    # language: de
-    # subject: "Automatische Antwort"
+    # language: de              # or [de, en] for a bilingual reply
+    # subject: "Automatische Antwort" # fallback; the generator sets the entry subject
     # format: plain # plain|html; default: inferred from the rendered message
     # inclusive: true
 
@@ -85,7 +85,22 @@ template:
     # github: "https://github.com/adnoctem"
     # x: "https://x.com/adnoctemcollective"
     # web: "https://adnoctem.co"
-  language: de
+  departments:
+    - de: Verkauf
+      en: Sales
+    - de: Buchhaltung
+      en: Accounting
+    - de: IT
+      en: IT
+    - de: Logistik
+      en: Logistics
+    - de: Entwicklung
+      en: Engineering
+    - de: Marketing
+      en: Marketing
+    - de: Geschäftsleitung
+      en: Management
+  language: de # or [de, en] to render both by default
 
 mail:
   defaults:
@@ -214,8 +229,10 @@ plead mail:autoresponder:set user@example.com --enabled=false
 
 - `--template` renders a specific template for this invocation (falling back to
   `template.paths.auto_reply`); `--data-file` supplies template variables;
-  `--language de|en` selects the render language; `--inclusive/--no-inclusive`
-  chooses the "through %end%" vs "until %end%" wording.
+  `--language de[,en]` selects one or more render languages (`de,en` produces a
+  bilingual reply); `--inclusive/--no-inclusive` chooses the "through %end%"
+  vs "until %end%" wording. The subject is a plain string; set it in the
+  language(s) you are sending.
 - Without options, the command borrows the configured `mail.autoresponder`
   entry for that address (so `--preview` shows exactly what `watch` would push).
 - `--write-config` persists the applied schedule; `--enabled=false
@@ -247,14 +264,14 @@ that file rather than reimplementing the table below.
   "endTime": "12:00",
   "deputyEmail": "vertretung@example.com",
   "timezone": "Europe/Berlin",
-  "language": "de",
-  "subject": "Automatische Antwort",
+  "language": ["de", "en"],
+  "subject": "Automatische Antwort / Automatic reply",
   "format": "html",
   "inclusive": true,
   "data": {
     "firstname": "Erika",
     "surname": "Mustermann",
-    "department": { "de": "Vertrieb" }
+    "department": "Verkauf"
   },
   "submittedAt": "2026-09-17T16:57:46.987+02:00"
 }
@@ -273,7 +290,7 @@ that file rather than reimplementing the table below.
 | `endTime`        | no (default `23:59:59`) | `HH:mm`                                                            |
 | `deputyEmail`    | no                      | presence switches to forwarding mode                               |
 | `timezone`       | no                      | IANA name; defaults to `watch.inbox.timezone`, then the process TZ |
-| `language`       | no                      | per-entry render language                                          |
+| `language`       | no                      | one language (`de`) or an ordered list (`["de", "en"]`)            |
 | `subject`        | no                      | per-entry reply subject                                            |
 | `format`         | no                      | `plain` or `html` (default: inferred from the rendered message)    |
 | `inclusive`      | no                      | template wording only                                              |
@@ -438,6 +455,42 @@ All sentences live in `resources/translations/autoresponder.{locale}.yaml`
 degrades to German, never to a raw key, so rendering cannot fail. Adding a
 language is a single new catalog file. Each catalog also carries `date_format`.
 
+**Languages.** `language` accepts one code (`"de"`) or an ordered list
+(`["de", "en"]`); the same shape works in `watch.inbox.language`,
+`template.language`, `mail.autoresponder[].language` and `--language`. A
+one-item value produces the usual single-language reply; a list produces one
+block per language in that order (the first language is the primary). The
+shipped templates iterate `render_languages`, while `language` remains the
+first selected language for custom templates. `--language=de,en` is the CLI
+shorthand. The shared CTA row keeps two buttons and joins their labels
+(`Anrufen / Call us`), so a bilingual message never duplicates the buttons; its
+phone/email links use the primary (first) language's contact values.
+
+For inbox entries the generator owns the subject. Recommended defaults:
+`Automatische Antwort` for German, `Automatic reply` for English, and
+`Automatische Antwort / Automatic reply` for both; the user can edit it.
+`watch.inbox.subject` is only the fallback for entries that omit it.
+
+**Departments.** `template.departments` is a list of locale maps, not a keyed
+map:
+
+```yaml
+template:
+  departments:
+    - de: Verkauf
+      en: Sales
+    - de: Geschäftsleitung
+      en: Management
+```
+
+Directory exports send the German label as a scalar in `data.department`.
+The renderer trims and matches it case-insensitively against the list's `de`
+value, then resolves the selected language; unknown values pass through
+unchanged, and an explicit locale map in the data file still wins. Adding a
+department is one new list item. The shipped German sentence says “an unsere
+Abteilung %department%” so it works for feminine, masculine and neuter labels
+(`Verkauf`, `Marketing`, `Geschäftsleitung`).
+
 The MJML template (`resources/templates/autoresponder.mjml.twig`) is converted
 to HTML automatically by the render pipeline (via the `mjml` CLI); the stored
 message is ready for Plesk. The single template chooses the body sentence:
@@ -467,6 +520,10 @@ Two commands make the templates workable without touching Plesk:
 plead template:render --data-file=resources/templates/data/autoresponder.yaml \
   --language=de --format=html
 
+# Render a bilingual reply (German block, then English block).
+plead template:render --data-file=resources/templates/data/autoresponder.yaml \
+  --language=de,en --format=html
+
 # Render the production inbox template in forwarding mode.
 plead template:render --inbox --deputy-email=deputy@example.com --format=html
 
@@ -479,9 +536,9 @@ plead template:render --inbox --output-dir=var/template-preview
 
 - `--template=PATH` overrides the template; `--inbox` selects
   `watch.inbox.template` and `watch.inbox.data_file`.
-- `--translations=PATH`, `--language`, `--logo-url` and `--data-file` override
-  the configured sources; useful for previewing templates outside the
-  configured installation.
+- `--translations=PATH`, `--language` (one code or `de,en`), `--logo-url` and
+  `--data-file` override the configured sources; useful for previewing
+  templates outside the configured installation.
 - `--start-date`/`--end-date` accept `YYYY-MM-DD` or ISO 8601; the default is
   today through seven days from now.
 - `--deputy-email` renders the forwarding body; omit it for the `absence`
@@ -496,10 +553,10 @@ plead template:render --inbox --output-dir=var/template-preview
 plead template:serve --inbox --port=8080 --open
 ```
 
-The browser page provides template/data/language selectors, the deputy toggle,
-dates, the inclusive flag, an HTML preview, the rendered MJML source (with a
-copy button for the MJML try-it-live editor), the converted HTML and the text
-output. Edits to the selected template, its translation catalogs, the data file
+The browser page provides template/data selectors, language checkboxes (select
+one or several), the deputy toggle, dates, the inclusive flag, an HTML preview,
+the rendered MJML source (with a copy button for the MJML try-it-live editor),
+the converted HTML and the text output. Edits to the selected template, its translation catalogs, the data file
 or the config are picked up automatically; `--no-watch` disables that polling.
 The server binds to `127.0.0.1` by default. Use `--host=0.0.0.0` only inside a
 container or on a trusted network:

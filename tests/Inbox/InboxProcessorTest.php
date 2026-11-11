@@ -79,6 +79,81 @@ final class InboxProcessorTest extends TestCase
         self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
     }
 
+    public function testEntryLanguageListRendersBothLanguages(): void
+    {
+        $this->seedMailbox('user@company.com');
+        $this->writeEntry('user.json', $this->payload([
+            'email' => 'user@company.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => ['de', 'en'],
+        ]));
+
+        self::assertSame(1, $this->processor->process());
+
+        $row = $this->autoReplies->find('user@company.com');
+        self::assertNotNull($row);
+        self::assertStringContainsString('Sehr geehrter Kunde', $row['message']);
+        self::assertStringContainsString('Dear Customer', $row['message']);
+        self::assertStringContainsString("\n---\n", $row['message']);
+    }
+
+    public function testInboxLanguageSettingCanRenderBothLanguages(): void
+    {
+        $settings = InboxSettings::fromConfig([
+            'watch' => ['inbox' => [
+                'paths' => ['root' => $this->inbox],
+                'domain' => 'company.com',
+                'timezone' => 'Europe/Berlin',
+                'language' => ['de', 'en'],
+            ]],
+        ]) ?? throw new \RuntimeException('inbox settings were not built');
+        $processor = $this->makeProcessor($settings, false);
+
+        $this->seedMailbox('user@company.com');
+        $this->writeEntry('user.json', $this->payload([
+            'email' => 'user@company.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+        ]));
+
+        self::assertSame(1, $processor->process());
+
+        $row = $this->autoReplies->find('user@company.com');
+        self::assertNotNull($row);
+        self::assertStringContainsString('Sehr geehrter Kunde', $row['message']);
+        self::assertStringContainsString('Dear Customer', $row['message']);
+    }
+
+    public function testUnknownLanguageRejectsTheFileWithoutRemovingThePreviousDeputy(): void
+    {
+        $this->seedMailbox('user@company.com');
+
+        $this->writeEntry('first.json', $this->payload([
+            'email' => 'user@company.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'deputyEmail' => 'deputy@company.com',
+        ]));
+        self::assertSame(1, $this->processor->process());
+        self::assertSame(['deputy@company.com'], $this->forwardings->activeRecipients('user@company.com'));
+
+        $this->writeEntry('second.json', $this->payload([
+            'email' => 'user@company.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => ['de', 'fr'],
+        ]));
+        self::assertSame(0, $this->processor->process());
+
+        self::assertFileDoesNotExist($this->inbox.'/second.json');
+        self::assertFileExists($this->inbox.'/failed/second.json');
+        $error = file_get_contents($this->inbox.'/failed/second.json.error.txt');
+        self::assertIsString($error);
+        self::assertStringContainsString('Unknown autoresponder language', $error);
+        self::assertSame(['deputy@company.com'], $this->forwardings->activeRecipients('user@company.com'));
+    }
+
     public function testSchedulesWithDeputyAndQueuesTheForwarding(): void
     {
         $this->seedMailbox('user@company.com');

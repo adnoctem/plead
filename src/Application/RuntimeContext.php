@@ -26,6 +26,7 @@ use App\Rule\AutoReplyRuleEngine;
 use App\Rule\GroupRuleEngine;
 use App\Template\AutoReplyRenderer;
 use App\Template\MjmlConverter;
+use App\Util\LanguageSelection;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -277,6 +278,8 @@ final class RuntimeContext
         $urls = $this->templateUrls();
         $logoUrl = $urls['logo'] ?? null;
         $organization = $this->templateOrganization();
+        $departments = $this->templateDepartments();
+        $languages = $this->templateLanguages();
 
         if (null === $templateOverride && null === $translationsOverride) {
             return $this->renderer ??= new AutoReplyRenderer(
@@ -286,12 +289,14 @@ final class RuntimeContext
                 $this->mjmlConverter,
                 $urls,
                 $organization,
+                $departments,
+                $languages,
             );
         }
 
         // Per-invocation/inbox override: resolve the template like the
         // configured one and build a fresh renderer sharing the logo, URLs,
-        // organization and MJML converter settings.
+        // organization, departments and MJML converter settings.
         return new AutoReplyRenderer(
             null === $templateOverride ? $this->templatePath() : $this->resolveTemplatePath($templateOverride),
             null === $translationsOverride
@@ -301,6 +306,8 @@ final class RuntimeContext
             $this->mjmlConverter,
             $urls,
             $organization,
+            $departments,
+            $languages,
         );
     }
 
@@ -396,6 +403,20 @@ final class RuntimeContext
         $configured = trim((string) ($this->config()['template']['organization'] ?? ''));
 
         return '' === $configured ? null : $configured;
+    }
+
+    /** @return list<array<string, string>> */
+    private function templateDepartments(): array
+    {
+        $configured = $this->config()['template']['departments'] ?? [];
+
+        return is_array($configured) ? array_values($configured) : [];
+    }
+
+    /** @return list<string> */
+    private function templateLanguages(): array
+    {
+        return LanguageSelection::normalize($this->config()['template']['language'] ?? null);
     }
 
     private function templatePath(): string

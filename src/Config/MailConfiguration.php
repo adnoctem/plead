@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Config;
 
 use App\Rule\GroupPattern;
+use App\Util\LanguageSelection;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -85,7 +86,13 @@ final class MailConfiguration implements ConfigurationInterface
             ->thenInvalid('a mail autoresponder format must be "plain" or "html"')
             ->end()
             ->end()
-            ->scalarNode('language')->defaultNull()->end()
+            ->variableNode('language')
+            ->defaultNull()
+            ->validate()
+            ->ifTrue(static fn (mixed $v): bool => !LanguageSelection::isValid($v))
+            ->thenInvalid('a mail autoresponder language must be a non-empty language code or a non-empty list of language codes')
+            ->end()
+            ->end()
             ->end()
             ->validate()
             ->ifTrue(static fn (array $entry): bool => !str_contains($entry['address'], '@'))

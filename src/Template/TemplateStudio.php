@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Template;
 
+use App\Util\LanguageSelection;
+
 /**
  * Template discovery and rendering for the `template:*` commands and the
  * local development server. It is deliberately independent of Plesk: only
@@ -60,15 +62,24 @@ final class TemplateStudio
         return '' === $configured ? null : $configured;
     }
 
-    public function defaultLanguage(bool $inbox = false): ?string
+    /** @return list<string> */
+    public function defaultLanguages(bool $inbox = false): array
     {
         $configured = $inbox
             ? ($this->config['watch']['inbox']['language'] ?? null)
             : ($this->config['template']['language'] ?? null);
 
-        $value = trim((string) ($configured ?? ''));
+        $languages = LanguageSelection::normalize($configured);
+        if ($inbox && [] === $languages) {
+            $languages = LanguageSelection::normalize($this->config['template']['language'] ?? null);
+        }
 
-        return '' === $value ? null : $value;
+        return $languages;
+    }
+
+    public function defaultLanguage(bool $inbox = false): ?string
+    {
+        return $this->defaultLanguages($inbox)[0] ?? null;
     }
 
     public function defaultInclusive(bool $inbox = false): bool
@@ -190,6 +201,7 @@ final class TemplateStudio
         $extraData = $request->extraData;
         $extraData['deputyEmail'] = $request->deputyEmail ?? '';
 
+        $renderLanguages = $renderer->resolveLanguagesFor($request->language);
         $source = $renderer->renderMessageSource(
             $dataFile,
             $request->startDate,
@@ -208,6 +220,7 @@ final class TemplateStudio
             $kind,
             $templatePath,
             $renderer->languages(),
+            $renderLanguages,
         );
     }
 
@@ -293,6 +306,14 @@ final class TemplateStudio
         return '' === $configured ? null : $configured;
     }
 
+    /** @return list<array<string, string>> */
+    private function templateDepartments(): array
+    {
+        $configured = $this->config['template']['departments'] ?? [];
+
+        return is_array($configured) ? array_values($configured) : [];
+    }
+
     private function renderer(string $templatePath, ?string $translationsPath, ?string $logoUrl): AutoReplyRenderer
     {
         return new AutoReplyRenderer(
@@ -302,6 +323,8 @@ final class TemplateStudio
             $this->mjmlConverter,
             $this->templateUrls(),
             $this->templateOrganization(),
+            $this->templateDepartments(),
+            LanguageSelection::normalize($this->config['template']['language'] ?? null),
         );
     }
 

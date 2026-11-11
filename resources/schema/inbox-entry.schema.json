@@ -70,9 +70,27 @@
       "description": "IANA timezone for naive date/time values (null treated as absent). Defaults to watch.inbox.timezone, then the process TZ."
     },
     "language": {
-      "type": ["string", "null"],
-      "minLength": 1,
-      "description": "Render language, e.g. de or en (null treated as absent). Defaults to watch.inbox.language or template.language."
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?:\\s*,\\s*[A-Za-z0-9][A-Za-z0-9_-]*)*$"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?:\\s*,\\s*[A-Za-z0-9][A-Za-z0-9_-]*)*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Render language(s): a single code (de), an ordered list ([\"de\", \"en\"]) for a bilingual/multilingual reply, or null. Defaults to watch.inbox.language, then template.language."
     },
     "subject": {
       "type": ["string", "null"],
@@ -158,16 +176,14 @@
       "endTime": "12:00",
       "deputyEmail": "vertretung@example.com",
       "timezone": "Europe/Berlin",
-      "language": "de",
-      "subject": "Automatische Antwort",
+      "language": ["de", "en"],
+      "subject": "Automatische Antwort / Automatic reply",
       "format": "html",
       "inclusive": true,
       "data": {
         "firstname": "Erika",
         "surname": "Mustermann",
-        "department": {
-          "de": "Vertrieb"
-        }
+        "department": "Verkauf"
       },
       "submittedAt": "2026-09-17T16:57:46.987+02:00"
     },

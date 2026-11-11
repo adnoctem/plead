@@ -9,6 +9,7 @@ use App\Config\PathProvider\PathProviderFactory;
 use App\Template\TemplateRenderRequest;
 use App\Template\TemplateStudio;
 use App\Util\DateNormalizer;
+use App\Util\LanguageSelection;
 
 /**
  * Request handler for the template development server. It is intentionally
@@ -102,6 +103,7 @@ final class Server
                 'template' => $request->templatePath,
                 'data' => $request->dataFile,
                 'language' => $request->language,
+                'languages' => LanguageSelection::normalize($request->language),
                 'deputy' => $request->deputyEmail,
                 'start' => $request->startDate,
                 'end' => $request->endDate,
@@ -132,6 +134,7 @@ final class Server
             'html' => $rendered->html,
             'kind' => $rendered->kind,
             'languages' => $rendered->languages,
+            'render_languages' => $rendered->renderLanguages,
             'template' => $rendered->templatePath,
         ]);
     }
@@ -159,7 +162,7 @@ final class Server
         }
 
         $translations = (string) ($this->state['translations'] ?? $studio->defaultTranslations($inbox));
-        $language = $this->string($get, 'language', (string) ($this->state['language'] ?? $studio->defaultLanguage($inbox) ?? ''));
+        $language = $this->languages($get, 'language', $this->state['language'] ?? $studio->defaultLanguages($inbox));
 
         $deputy = $this->string($get, 'deputy', (string) ($this->state['deputy_email'] ?? ''));
         if ('' !== $deputy && false === filter_var($deputy, FILTER_VALIDATE_EMAIL)) {
@@ -177,7 +180,7 @@ final class Server
             $dataFile,
             $translations,
             '' === $logo ? null : $logo,
-            '' === $language ? null : $language,
+            [] === $language ? null : $language,
             '' === $deputy ? null : $deputy,
             DateNormalizer::normalize('' === $start ? 'today 00:00' : $start),
             DateNormalizer::normalize('' === $end ? '+7 days' : $end),
@@ -187,12 +190,14 @@ final class Server
 
     private function fallbackRequest(TemplateStudio $studio): TemplateRenderRequest
     {
+        $languages = LanguageSelection::normalize($this->state['language'] ?? null);
+
         return new TemplateRenderRequest(
             $studio->resolveTemplatePath((string) ($this->state['template'] ?? $studio->defaultTemplate((bool) ($this->state['inbox'] ?? false)))),
             null === ($this->state['data_file'] ?? null) ? null : $studio->resolveDataFile((string) $this->state['data_file']),
             (string) ($this->state['translations'] ?? $studio->defaultTranslations((bool) ($this->state['inbox'] ?? false))),
             null === ($this->state['logo_url'] ?? null) ? null : (string) $this->state['logo_url'],
-            null === ($this->state['language'] ?? null) ? null : (string) $this->state['language'],
+            [] === $languages ? null : $languages,
             null === ($this->state['deputy_email'] ?? null) ? null : (string) $this->state['deputy_email'],
             DateNormalizer::normalize((string) ($this->state['start_date'] ?? 'today 00:00')),
             DateNormalizer::normalize((string) ($this->state['end_date'] ?? '+7 days')),
@@ -257,6 +262,16 @@ final class Server
         $value = $get[$key] ?? $default;
 
         return is_scalar($value) ? trim((string) $value) : $default;
+    }
+
+    /**
+     * @param array<string, mixed> $get
+     *
+     * @return list<string>
+     */
+    private function languages(array $get, string $key, mixed $default): array
+    {
+        return LanguageSelection::normalize($get[$key] ?? $default);
     }
 
     /** @param array<string, mixed> $get */

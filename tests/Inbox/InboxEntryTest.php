@@ -55,7 +55,7 @@ final class InboxEntryTest extends TestCase
         self::assertSame('2026-09-17T17:00:00+02:00', $entry->startDate);
         self::assertSame('2026-09-22T12:30:00+02:00', $entry->endDate);
         self::assertSame('deputy@example.com', $entry->deputyEmail);
-        self::assertSame('de', $entry->language);
+        self::assertSame(['de'], $entry->language);
         self::assertSame('Automatische Antwort', $entry->subject);
         self::assertSame('html', $entry->format);
         self::assertTrue($entry->inclusive);
@@ -376,6 +376,51 @@ final class InboxEntryTest extends TestCase
             'startDate' => '2026-09-17',
             'endDate' => '2026-09-18',
             'data' => ['not a key' => 'x'],
+        ]);
+    }
+
+    public function testLanguageListAndCommaSeparatedValueAreNormalized(): void
+    {
+        $entry = $this->entry([
+            'email' => 'user@example.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => ['de', 'en'],
+        ]);
+        self::assertSame(['de', 'en'], $entry->language);
+
+        $entry = $this->entry([
+            'email' => 'user@example.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => 'de,en',
+        ]);
+        self::assertSame(['de', 'en'], $entry->language);
+    }
+
+    public function testInvalidLanguageShapeIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('language must be');
+
+        $this->entry([
+            'email' => 'user@example.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => 123,
+        ]);
+    }
+
+    public function testEmptyLanguageListIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('language must be');
+
+        $this->entry([
+            'email' => 'user@example.com',
+            'startDate' => '2026-09-17',
+            'endDate' => '2026-09-18',
+            'language' => [],
         ]);
     }
 

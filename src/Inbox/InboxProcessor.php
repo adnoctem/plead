@@ -10,6 +10,7 @@ use App\Repository\AutoReplyRepository;
 use App\Repository\MailGroupRepository;
 use App\Repository\SyncLogRepository;
 use App\Template\AutoReplyRenderer;
+use App\Template\UnknownLanguageException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -162,9 +163,17 @@ final class InboxProcessor
             return 0;
         }
 
-        $changed = InboxEntry::ACTION_CANCEL === $entry->action
-            ? $this->cancel($entry)
-            : $this->schedule($entry);
+        try {
+            $changed = InboxEntry::ACTION_CANCEL === $entry->action
+                ? $this->cancel($entry)
+                : $this->schedule($entry);
+        } catch (UnknownLanguageException $e) {
+            // A bad language code is an input error, not an outage: move the
+            // file to failed/ instead of retrying it forever.
+            $this->reject($path, $e->getMessage());
+
+            return 0;
+        }
 
         $this->archive($path);
 
@@ -173,6 +182,17 @@ final class InboxProcessor
 
     private function schedule(InboxEntry $entry): int
     {
+        // Render first: a language/template error must not remove the
+        // previous deputy forwarding before the file is rejected.
+        $message = $this->renderer->renderMessage(
+            $this->settings->dataFile,
+            $entry->startDate,
+            $entry->endDate,
+            $entry->inclusive ?? $this->settings->inclusive,
+            [] !== $entry->language ? $entry->language : $this->settings->language,
+            array_merge($entry->data, ['deputyEmail' => $entry->deputyEmail ?? '']),
+        );
+
         $existing = $this->autoReplies->find($entry->email);
         $previousDeputy = null !== $existing ? trim((string) ($existing['deputy_email'] ?? '')) : '';
 
@@ -182,15 +202,6 @@ final class InboxProcessor
         if ('' !== $previousDeputy && $previousDeputy !== $entry->deputyEmail) {
             $this->forwardings->remove($entry->email, $previousDeputy);
         }
-
-        $message = $this->renderer->renderMessage(
-            $this->settings->dataFile,
-            $entry->startDate,
-            $entry->endDate,
-            $entry->inclusive ?? $this->settings->inclusive,
-            $entry->language ?? $this->settings->language,
-            array_merge($entry->data, ['deputyEmail' => $entry->deputyEmail ?? '']),
-        );
 
         $format = $entry->format ?? $this->settings->format;
         if (null === $format) {

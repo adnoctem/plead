@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Rule;
 
 use App\Util\DateNormalizer;
+use App\Util\LanguageSelection;
 
 /**
  * Desired auto-reply of one address, from a mail.autoresponder config entry:
@@ -21,7 +22,8 @@ final class AutoReplyDefinition
         private readonly ?bool $inclusive,
         private readonly ?string $subject,
         private readonly ?string $format,
-        private readonly ?string $language,
+        /** @var list<string> */
+        private readonly array $language,
     ) {}
 
     /**
@@ -68,7 +70,7 @@ final class AutoReplyDefinition
             ));
         }
 
-        $language = trim((string) ($entry['language'] ?? ''));
+        $language = LanguageSelection::normalize($entry['language'] ?? null);
 
         return new self(
             $email,
@@ -78,7 +80,7 @@ final class AutoReplyDefinition
             isset($entry['inclusive']) ? (bool) $entry['inclusive'] : null,
             '' === $subject ? null : $subject,
             '' === $format ? null : $format,
-            '' === $language ? null : $language,
+            $language,
         );
     }
 
@@ -122,8 +124,8 @@ final class AutoReplyDefinition
         return $this->format;
     }
 
-    /** @return null|string render language (catalog locale), null = first catalog language */
-    public function language(): ?string
+    /** @return list<string> render languages; [] = template.language/first catalog */
+    public function language(): array
     {
         return $this->language;
     }

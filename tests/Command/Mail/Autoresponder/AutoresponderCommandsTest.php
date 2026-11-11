@@ -484,7 +484,7 @@ final class AutoresponderCommandsTest extends TestCase
             'surname: Mustermann',
             'department:',
             '    de: Buchhaltung',
-            '    en: accounting',
+            '    en: Accounting',
         ]));
 
         $tester = $this->tester(new AutoresponderSetCommand());
@@ -496,7 +496,7 @@ final class AutoresponderCommandsTest extends TestCase
 
         self::assertSame(0, $tester->getStatusCode());
         $row = $this->context->autoReplyRepository()->find('user@company.com');
-        self::assertStringContainsString('unsere Buchhaltung', $row['message']);
+        self::assertStringContainsString('unsere Abteilung Buchhaltung', $row['message']);
 
         $tester->execute([
             'email' => 'user@company.com',
@@ -505,7 +505,7 @@ final class AutoresponderCommandsTest extends TestCase
             '--end-date' => '2099-01-05T08:00:00+02:00',
         ]);
         $row = $this->context->autoReplyRepository()->find('user@company.com');
-        self::assertStringContainsString('our accounting department', $row['message']);
+        self::assertStringContainsString('our Accounting department', $row['message']);
     }
 
     public function testSetWithWriteConfigPersistsInclusive(): void
@@ -716,6 +716,41 @@ final class AutoresponderCommandsTest extends TestCase
         self::assertStringNotContainsString('Anrufen', $display);
     }
 
+    public function testLanguageFlagRendersMultipleLanguagesWithSharedButtons(): void
+    {
+        $tester = $this->tester(new AutoresponderSetCommand());
+        $tester->execute([
+            'email' => 'user@company.com',
+            '--template' => 'resources/templates/autoresponder.mjml.twig',
+            '--end-date' => '2099-01-05T08:00:00+02:00',
+            '--language' => 'de,en',
+            '--preview' => true,
+        ]);
+
+        self::assertSame(0, $tester->getStatusCode());
+        $display = $tester->getDisplay();
+        self::assertStringContainsString('Sehr geehrter Kunde / Geschäftspartner,', $display);
+        self::assertStringContainsString('Dear Customer / Business Partner,', $display);
+        self::assertSame(1, substr_count($display, 'Anrufen / Call us'));
+        self::assertSame(1, substr_count($display, 'E-Mail schreiben / Send an email'));
+        self::assertStringNotContainsString('>Anrufen<', $display);
+        self::assertStringNotContainsString('>Call us<', $display);
+    }
+
+    public function testUnknownLanguageInListFails(): void
+    {
+        $tester = $this->tester(new AutoresponderSetCommand());
+        $tester->execute([
+            'email' => 'user@company.com',
+            '--end-date' => '2099-01-05T08:00:00+02:00',
+            '--language' => 'de,fr',
+            '--preview' => true,
+        ]);
+
+        self::assertNotSame(0, $tester->getStatusCode());
+        self::assertStringContainsString('Unknown language "fr"', $tester->getDisplay());
+    }
+
     public function testUnknownLanguageFails(): void
     {
         $tester = $this->tester(new AutoresponderSetCommand());
@@ -782,6 +817,24 @@ final class AutoresponderCommandsTest extends TestCase
                 'start_date' => '2099-01-01T08:00:00+02:00',
             ],
         ], $raw['mail']['autoresponder']);
+        $this->context->configLoader()->load($this->base.'/config/plead.yaml');
+    }
+
+    public function testSetWithWriteConfigPersistsLanguageList(): void
+    {
+        $context = new RuntimeContext($this->paths, null, false, null, 0, writeConfig: true, gateway: $this->gateway);
+
+        $tester = $this->tester(new AutoresponderSetCommand(), $context);
+        $tester->execute([
+            'email' => 'user@company.com',
+            '--language' => 'de,en',
+            '--start-date' => '2099-01-01T08:00:00+02:00',
+            '--end-date' => '2099-01-05T08:00:00+02:00',
+        ]);
+
+        self::assertSame(0, $tester->getStatusCode());
+        $raw = ConfigFile::read($this->base.'/config/plead.yaml');
+        self::assertSame(['de', 'en'], $raw['mail']['autoresponder'][0]['language']);
         $this->context->configLoader()->load($this->base.'/config/plead.yaml');
     }
 

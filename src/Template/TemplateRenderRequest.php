@@ -11,14 +11,15 @@ namespace App\Template;
 final class TemplateRenderRequest
 {
     /**
-     * @param array<string, mixed> $extraData inline template variables (e.g. one inbox entry)
+     * @param null|list<string>|string $language  one or more render languages
+     * @param array<string, mixed>     $extraData inline template variables (e.g. one inbox entry)
      */
     public function __construct(
         public readonly string $templatePath,
         public readonly ?string $dataFile = null,
         public readonly ?string $translationsPath = null,
         public readonly ?string $logoUrl = null,
-        public readonly ?string $language = null,
+        public readonly array|string|null $language = null,
         public readonly ?string $deputyEmail = null,
         public readonly string $startDate = '',
         public readonly string $endDate = '',

@@ -22,7 +22,7 @@ abstract class AbstractTemplateCommand extends AbstractPleadCommand
             ->addOption('inbox', null, InputOption::VALUE_NONE, 'Use the inbox template, translations and data-file defaults')
             ->addOption('data-file', null, InputOption::VALUE_REQUIRED, 'JSON/YAML template data file')
             ->addOption('translations', null, InputOption::VALUE_REQUIRED, 'Translation catalog directory')
-            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Render language (e.g. de)')
+            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Render language(s), comma-separated (e.g. de or de,en)')
             ->addOption('deputy-email', null, InputOption::VALUE_REQUIRED, 'Render the forwarding body with this deputy address')
             ->addOption('start-date', null, InputOption::VALUE_REQUIRED, 'Absence start (YYYY-MM-DD or ISO 8601; default: today)')
             ->addOption('end-date', null, InputOption::VALUE_REQUIRED, 'Absence end (YYYY-MM-DD or ISO 8601; default: +7 days)')
@@ -57,8 +57,8 @@ abstract class AbstractTemplateCommand extends AbstractPleadCommand
 
         $languageOption = $input->getOption('language');
         $language = null !== $languageOption && '' !== trim((string) $languageOption)
-            ? trim((string) $languageOption)
-            : $studio->defaultLanguage($inbox);
+            ? (string) $languageOption
+            : $studio->defaultLanguages($inbox);
 
         $deputyOption = trim((string) ($input->getOption('deputy-email') ?? ''));
         if ('' !== $deputyOption && false === filter_var($deputyOption, FILTER_VALIDATE_EMAIL)) {
@@ -77,7 +77,7 @@ abstract class AbstractTemplateCommand extends AbstractPleadCommand
             $dataFile,
             $translationsPath,
             '' === $logoOption ? $studio->defaultLogoUrl() : $logoOption,
-            null === $language ? null : $language,
+            $language,
             '' === $deputyOption ? null : $deputyOption,
             DateNormalizer::normalize('' === $start ? 'today 00:00' : $start),
             DateNormalizer::normalize('' === $end ? '+7 days' : $end),

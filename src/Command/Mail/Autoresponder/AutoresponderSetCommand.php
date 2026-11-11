@@ -7,6 +7,7 @@ namespace App\Command\Mail\Autoresponder;
 use App\Command\Mail\AbstractMailCommand;
 use App\Config\ConfigFile;
 use App\Util\DateNormalizer;
+use App\Util\LanguageSelection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -28,7 +29,7 @@ final class AutoresponderSetCommand extends AbstractMailCommand
             ->addOption('inclusive', null, InputOption::VALUE_NEGATABLE, 'Whether the end date counts as vacation: --inclusive/--no-inclusive (default: false). Authoritative - overrides the data file.')
             ->addOption('subject', null, InputOption::VALUE_REQUIRED, 'Reply subject (default: Plesk\'s "Re: <request_subject>")')
             ->addOption('format', null, InputOption::VALUE_REQUIRED, 'Autoresponder format: plain|html (default: server default)')
-            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Render language (catalog locale, e.g. de or en; default: template.language or the first catalog language). The txt template renders every language regardless.')
+            ->addOption('language', null, InputOption::VALUE_REQUIRED, 'Render language(s), comma-separated (e.g. de or de,en; default: template.language or the first catalog language)')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Store the message even when the format does not match the rendered content (e.g. an HTML message with a non-html format)')
             ->addOption('preview', null, InputOption::VALUE_NONE, 'Render and print the message with the configured template, data file and dates; records nothing and touches neither the database nor Plesk')
         ;
@@ -175,8 +176,9 @@ final class AutoresponderSetCommand extends AbstractMailCommand
         if (null !== $input->getOption('format')) {
             $entry['format'] = (string) $input->getOption('format');
         }
-        if (null !== $input->getOption('language')) {
-            $entry['language'] = (string) $input->getOption('language');
+        $languages = LanguageSelection::normalize($input->getOption('language'));
+        if ([] !== $languages) {
+            $entry['language'] = 1 === count($languages) ? $languages[0] : $languages;
         }
         ksort($entry);
 
@@ -432,22 +434,24 @@ final class AutoresponderSetCommand extends AbstractMailCommand
     }
 
     /**
-     * The --language value (CLI or merged from the config entry) must be one
-     * of the catalog languages; the txt template ignores it and renders every
-     * language regardless.
+     * Every --language value (CLI or merged from the config entry) must have
+     * a catalog; a single missing locale would otherwise fall back to German
+     * silently.
      */
     private function validateLanguage(InputInterface $input, OutputInterface $output): bool
     {
-        $language = $input->getOption('language');
-        if (null === $language) {
+        $languages = LanguageSelection::normalize($input->getOption('language'));
+        if ([] === $languages) {
             return true;
         }
 
         $available = $this->context()->renderer()->languages();
-        if (!in_array($language, $available, true)) {
+        $unknown = array_values(array_diff($languages, $available));
+        if ([] !== $unknown) {
             $output->writeln(sprintf(
-                '<error>Unknown language "%s". Available: %s</error>',
-                $language,
+                '<error>Unknown language%s "%s". Available: %s</error>',
+                1 === count($unknown) ? '' : 's',
+                implode(', ', $unknown),
                 implode(', ', $available),
             ));
 

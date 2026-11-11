@@ -35,7 +35,7 @@ final class TemplateRenderCommandTest extends TestCase
         $this->textTemplate = $this->base.'/templates/message.txt.twig';
         file_put_contents(
             $this->textTemplate,
-            "{% if deputyEmail is defined and deputyEmail %}an {{ deputyEmail }} weitergeleitet{% else %}{{ 'absence'|trans({}, 'autoresponder', language) }}{% endif %}",
+            "{% for lang in render_languages|default([language]) %}{% if deputyEmail is defined and deputyEmail %}an {{ deputyEmail }} weitergeleitet{% else %}{{ 'absence'|trans({}, 'autoresponder', lang) }}{% endif %}{% if not loop.last %}---{% endif %}{% endfor %}",
         );
 
         $this->mjmlTemplate = $this->base.'/templates/message.mjml.twig';
@@ -48,6 +48,11 @@ final class TemplateRenderCommandTest extends TestCase
             'greeting: "Hallo"',
             'absence: "nicht weitergeleitet"',
             'forwarded_to: "an %deputy% weitergeleitet"',
+        ]));
+        file_put_contents($this->base.'/translations/autoresponder.en.yaml', implode("\n", [
+            'greeting: "Hello"',
+            'absence: "not forwarded"',
+            'forwarded_to: "forwarded to %deputy%"',
         ]));
 
         $this->dataFile = $this->base.'/data.yaml';
@@ -91,6 +96,15 @@ final class TemplateRenderCommandTest extends TestCase
         self::assertSame(0, $this->runCommand([]));
         self::assertStringContainsString('nicht weitergeleitet', $this->tester->getDisplay());
         self::assertStringNotContainsString('an ', $this->tester->getDisplay());
+    }
+
+    public function testCommaSeparatedLanguagesRenderBilingually(): void
+    {
+        self::assertSame(0, $this->runCommand(['--language' => 'de,en']));
+        $display = $this->tester->getDisplay();
+        self::assertStringContainsString('nicht weitergeleitet', $display);
+        self::assertStringContainsString('not forwarded', $display);
+        self::assertStringContainsString('---', $display);
     }
 
     public function testDeputyEmailSelectsTheForwardingBody(): void

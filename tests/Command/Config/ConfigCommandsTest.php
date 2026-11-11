@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Command\Config;
 
 use App\Application\PleadApplication;
+use App\Config\ConfigFile;
+use App\Config\PathProvider\PathProviderFactory;
 use App\Tests\Support\TestEnv;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -100,6 +102,32 @@ final class ConfigCommandsTest extends TestCase
             'value' => 'https://example.com',
         ]));
         self::assertStringContainsString('is not writable', $this->tester->getDisplay());
+    }
+
+    public function testLanguageListsAreStoredAsLists(): void
+    {
+        $this->tester->run(['command' => 'config:set', 'key' => 'servers.0.host', 'value' => 'mail.company.com']);
+        $this->tester->run(['command' => 'config:set', 'key' => 'servers.0.secret_key', 'value' => 'key']);
+
+        self::assertSame(0, $this->tester->run([
+            'command' => 'config:set',
+            'key' => 'template.language',
+            'value' => 'de,en',
+        ]));
+
+        $target = ConfigFile::targetFile(PathProviderFactory::create()->configPaths());
+        self::assertSame(['de', 'en'], ConfigFile::read($target)['template']['language']);
+
+        self::assertSame(0, $this->tester->run(['command' => 'config:get', 'key' => 'template.language']));
+        self::assertStringContainsString('de', $this->tester->getDisplay());
+        self::assertStringContainsString('en', $this->tester->getDisplay());
+
+        self::assertSame(0, $this->tester->run([
+            'command' => 'config:set',
+            'key' => 'watch.inbox.language',
+            'value' => 'en',
+        ]));
+        self::assertSame('en', ConfigFile::read($target)['watch']['inbox']['language']);
     }
 
     public function testGetExposesSecretsWhenAsked(): void

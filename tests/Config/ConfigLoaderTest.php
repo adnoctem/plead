@@ -284,6 +284,93 @@ final class ConfigLoaderTest extends TestCase
         $this->loader->load();
     }
 
+    public function testTemplateDepartmentsAndLanguageListsAreParsed(): void
+    {
+        file_put_contents($this->userDir.'/plead.yaml', implode("\n", [
+            'servers:',
+            '    - host: only.example.com',
+            '      secret_key: a',
+            'watch:',
+            '    inbox:',
+            '        language: [de, en]',
+            'template:',
+            '    language: [de, en]',
+            '    departments:',
+            '        - de: Verkauf',
+            '          en: Sales',
+            '        - de: Geschäftsleitung',
+            '          en: Management',
+            'mail:',
+            '    autoresponder:',
+            '        - address: user@example.com',
+            '          language: [de, en]',
+            '          end_date: 2099-01-05T18:00:00+02:00',
+        ]));
+
+        $config = $this->loader->load();
+
+        self::assertSame(['de', 'en'], $config['watch']['inbox']['language']);
+        self::assertSame(['de', 'en'], $config['template']['language']);
+        self::assertSame([
+            ['de' => 'Verkauf', 'en' => 'Sales'],
+            ['de' => 'Geschäftsleitung', 'en' => 'Management'],
+        ], $config['template']['departments']);
+        self::assertSame(['de', 'en'], $config['mail']['autoresponder'][0]['language']);
+    }
+
+    public function testTemplateDepartmentsRejectDuplicateGermanLabels(): void
+    {
+        file_put_contents($this->userDir.'/plead.yaml', implode("\n", [
+            'servers:',
+            '    - host: only.example.com',
+            '      secret_key: a',
+            'template:',
+            '    departments:',
+            '        - de: Verkauf',
+            '          en: Sales',
+            '        - de: verkauf',
+            '          en: Distribution',
+        ]));
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('template.departments');
+
+        $this->loader->load();
+    }
+
+    public function testTemplateDepartmentsRequireGermanLabel(): void
+    {
+        file_put_contents($this->userDir.'/plead.yaml', implode("\n", [
+            'servers:',
+            '    - host: only.example.com',
+            '      secret_key: a',
+            'template:',
+            '    departments:',
+            '        - en: Sales',
+        ]));
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('template.departments');
+
+        $this->loader->load();
+    }
+
+    public function testEmptyLanguageListsAreRejected(): void
+    {
+        file_put_contents($this->userDir.'/plead.yaml', implode("\n", [
+            'servers:',
+            '    - host: only.example.com',
+            '      secret_key: a',
+            'template:',
+            '    language: []',
+        ]));
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('template.language');
+
+        $this->loader->load();
+    }
+
     public function testAutoresponderEntriesMergeByAddress(): void
     {
         file_put_contents($this->userDir.'/plead.yaml', implode("\n", [

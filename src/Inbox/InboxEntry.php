@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Inbox;
 
+use App\Util\LanguageSelection;
+
 /**
  * One validated absence entry from an inbox JSON file (schema v1).
  *
@@ -35,7 +37,8 @@ final class InboxEntry
         /** @var null|string ISO 8601 with offset; null for cancel entries */
         public readonly ?string $endDate,
         public readonly ?string $deputyEmail,
-        public readonly ?string $language,
+        /** @var list<string> ordered render languages; [] = configured default */
+        public readonly array $language,
         public readonly ?string $subject,
         public readonly ?string $format,
         public readonly ?bool $inclusive,
@@ -75,7 +78,7 @@ final class InboxEntry
         $submittedAt = self::submittedAt($payload);
 
         if (self::ACTION_CANCEL === $action) {
-            return new self($action, $email, $samAccountName, null, null, null, null, null, null, null, [], $submittedAt);
+            return new self($action, $email, $samAccountName, null, null, null, [], null, null, null, [], $submittedAt);
         }
 
         $deputyEmail = self::deputyEmail($payload, $email);
@@ -90,7 +93,7 @@ final class InboxEntry
             $startDate,
             $endDate,
             $deputyEmail,
-            self::string($payload, 'language'),
+            self::languages($payload),
             self::string($payload, 'subject'),
             self::format($payload),
             self::inclusive($payload),
@@ -280,6 +283,27 @@ final class InboxEntry
         }
 
         return $moment;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<string>
+     */
+    private static function languages(array $payload): array
+    {
+        $value = $payload['language'] ?? null;
+        if (null === $value) {
+            return [];
+        }
+
+        if (!LanguageSelection::isValid($value)) {
+            throw new \InvalidArgumentException(
+                'language must be a non-empty string or a non-empty list of language codes.',
+            );
+        }
+
+        return LanguageSelection::normalize($value);
     }
 
     /** @param array<string, mixed> $payload */

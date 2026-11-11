@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Inbox;
 
+use App\Util\LanguageSelection;
+
 /**
  * Resolved `watch.inbox` configuration. The inbox is enabled only when a
  * directory is configured; everything else has a default.
@@ -23,7 +25,8 @@ final class InboxSettings
         public readonly ?string $dataFile,
         public readonly ?string $template,
         public readonly ?string $translations,
-        public readonly ?string $language,
+        /** @var list<string> */
+        public readonly array $language,
         public readonly ?string $subject,
         public readonly ?string $format,
         public readonly bool $inclusive,
@@ -73,7 +76,7 @@ final class InboxSettings
             self::nullable($inbox['data_file'] ?? null),
             '' === $template ? null : $template,
             '' === $translations ? null : $translations,
-            self::nullable($inbox['language'] ?? null),
+            LanguageSelection::normalize($inbox['language'] ?? null),
             self::nullable($inbox['subject'] ?? null),
             self::nullable($inbox['format'] ?? null),
             (bool) ($inbox['inclusive'] ?? true),

@@ -106,13 +106,20 @@ final class AutoReplyDefinitionTest extends TestCase
             'end_date' => '2026-08-30 18:00',
             'language' => 'en',
         ]);
-        self::assertSame('en', $definition->language());
+        self::assertSame(['en'], $definition->language());
+
+        $definition = AutoReplyDefinition::fromConfigEntry([
+            'address' => 'user@company.com',
+            'end_date' => '2026-08-30 18:00',
+            'language' => ['de', 'en'],
+        ]);
+        self::assertSame(['de', 'en'], $definition->language());
 
         $definition = AutoReplyDefinition::fromConfigEntry([
             'address' => 'user@company.com',
             'end_date' => '2026-08-30 18:00',
         ]);
-        self::assertNull($definition->language());
+        self::assertSame([], $definition->language());
     }
 
     public function testEndDateRequired(): void

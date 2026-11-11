@@ -1,16 +1,20 @@
 {# Single absence/forwarding template. All sentences come from
    resources/translations/autoresponder.{locale}.yaml; this template only holds
    structure. When a deputy is present the body uses 'forwarded_to'; otherwise
-   it uses 'absence'. Like the MJML template it renders ONE language per
-   invocation, chosen via the 'language' context variable (--language /
-   template.language / a per-entry language / the first catalog language);
-   'de' is the fallback locale for missing entries.
+   it uses 'absence'.
+   A render can contain one or more languages: 'render_languages' is the
+   ordered selection (--language / template.language / a per-entry language /
+   the first catalog language), and one block is emitted per language,
+   separated by '---'. 'language' is kept as the first selected language for
+   custom templates. 'de' is the fallback locale for missing entries.
    Data values that differ per language use locale maps resolved as
    key[lang] ?? key.de ?? key (e.g. email: {de: ..., en: ...}); a missing
-   locale falls back to the German value, scalars to themselves.
+   locale falls back to the German value, scalars to themselves. The renderer
+   maps a scalar data.department to template.departments before rendering.
    Note: Twig consumes one newline after every {% tag %} - keep two blank
    source lines where the message should show a blank line. #}
-{% set lang = language ?? languages|first %}
+{% set render_langs = render_languages|default((language is defined and language) ? [language] : languages|default([])|slice(0, 1)) %}
+{% for lang in render_langs %}
 {% set fmt = 'date_format'|trans({}, 'autoresponder', lang) %}
 {% set vars = {
     '%start%': startDate|date(fmt),
@@ -31,3 +35,9 @@
 {{ 'regards'|trans(vars, 'autoresponder', lang) }}
 
 {{ firstname }} {{ surname }}
+{% if not loop.last %}
+
+---
+
+{% endif %}
+{% endfor %}

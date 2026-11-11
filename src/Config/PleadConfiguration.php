@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Config;
 
+use App\Template\DepartmentLabels;
 use App\Template\TemplateUrls;
+use App\Util\LanguageSelection;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 
@@ -55,7 +57,13 @@ final class PleadConfiguration implements ConfigurationInterface
             ->scalarNode('domain')->defaultNull()->end()
             ->scalarNode('timezone')->defaultNull()->end()
             ->scalarNode('data_file')->defaultNull()->end()
-            ->scalarNode('language')->defaultNull()->end()
+            ->variableNode('language')
+            ->defaultNull()
+            ->validate()
+            ->ifTrue(static fn (mixed $v): bool => !LanguageSelection::isValid($v))
+            ->thenInvalid('watch.inbox.language must be a non-empty language code or a non-empty list of language codes')
+            ->end()
+            ->end()
             ->scalarNode('subject')->defaultNull()->end()
             ->scalarNode('format')->defaultNull()->validate()
             ->ifTrue(static fn (?string $v): bool => null !== $v && !in_array($v, ['plain', 'html'], true))
@@ -86,7 +94,22 @@ final class PleadConfiguration implements ConfigurationInterface
             ->end()
             ->end()
             ->scalarNode('organization')->defaultValue('Ad Noctem Collective')->end()
-            ->scalarNode('language')->defaultNull()->end()
+            ->arrayNode('departments')
+            ->performNoDeepMerging()
+            ->defaultValue([])
+            ->variablePrototype()->end()
+            ->validate()
+            ->ifTrue(static fn (mixed $departments): bool => !DepartmentLabels::isValid($departments))
+            ->thenInvalid('template.departments must be a list of locale maps, each with a unique non-empty "de" label')
+            ->end()
+            ->end()
+            ->variableNode('language')
+            ->defaultNull()
+            ->validate()
+            ->ifTrue(static fn (mixed $v): bool => !LanguageSelection::isValid($v))
+            ->thenInvalid('template.language must be a non-empty language code or a non-empty list of language codes')
+            ->end()
+            ->end()
             ->end()
             ->end()
             ->scalarNode('log_level')->defaultValue('info')->end()

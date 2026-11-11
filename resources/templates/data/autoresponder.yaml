@@ -1,12 +1,14 @@
 # This file is an example for an autoresponder configuration.
 # Values that differ per language are locale maps (key[lang] ?? key);
-# scalars apply to every language. logo_url is optional - it overrides
-# template.urls.logo for this autoresponder (e.g. a seasonal logo).
+# scalars apply to every language. A scalar department is the German
+# canonical label and is mapped through template.departments. logo_url is
+# optional - it overrides template.urls.logo for this autoresponder (e.g. a
+# seasonal logo).
 firstname: Erika
 surname: Mustermann
 department:
   de: Buchhaltung
-  en: accounting
+  en: Accounting
 email:
   de: "buchhaltung@example.com"
   en: "invoices@example.com"

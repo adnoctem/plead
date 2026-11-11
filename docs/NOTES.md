@@ -74,6 +74,10 @@ Empirically-verified facts about the Plesk XML API (tested against **Plesk Obsid
     `text/plain`, `text/html`.
   - `subject` round-trips; omitting it leaves Plesk's default `Re: <request_subject>`.
   - `end_date` is `Y-m-d`; an empty value is rejected — clear a set end date by sending `1970-01-01` (the server normalizes past dates to no end date).
+  - The auto-reply is a **static single text** with one `content_type`; there is no per-recipient language
+    negotiation, no custom header field and no way to emit `multipart/multilingual`. Language selection is
+    therefore a build-time/template decision (one language per mailbox or several language blocks in one
+    message), not something Plesk can do on receipt.
 - **`forwarding.enabled` IS settable** in `update/set` (`<forwarding><enabled>false</enabled>` → ok). Whether `set` wipes the address list alongside is untested — assume yes (set = replace-all-mentioned), test on a forwarding-free mailbox.
 - **Webspace `status` IS settable** via `<webspace><set><values><gen_setup><status>0|16</status>` (0 = enabled, 16 = disabled) — validated live on a test domain.
 - **`server/get` data tags** (all optional, combinable): `key, gen_info, components, stat, admin, interfaces, services_state, prefs, shells, session_setup, site-isolation-config, updates, admin-domain-list, certificates`.

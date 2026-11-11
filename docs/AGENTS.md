@@ -65,9 +65,13 @@ same before building. `git-version` injects the git tag/commit into `src/Applica
   `content_type` BEFORE `text` (XSD sequence — see `docs/NOTES.md`).
   Multi-language text is catalog-driven: `resources/translations/autoresponder.{locale}.yaml` holds all sentences
   (`template.paths.translations`; 'de' is the fallback locale - missing entries degrade to German, never a
-  raw key, so renders cannot fail), templates loop over the discovered `languages` and resolve per-language
-  data values as `key[lang] ?? key.de ?? key`. Both templates render ONE language per invocation via the
-  `language` context variable (`--language` / `template.language` / per-entry `language`). MJML output is
+  raw key, so renders cannot fail). A render can contain one or more languages: `language` accepts a code
+  or an ordered list (`--language=de,en`, `template.language`, `watch.inbox.language`, per-entry `language`),
+  everything normalizes through `LanguageSelection`, and the templates loop over `render_languages` and
+  resolve per-language data values as `key[lang] ?? key.de ?? key`. The shipped MJML template shares one CTA
+  row and joins its button labels (`Anrufen / Call us`), so a bilingual message never duplicates buttons.
+  A scalar `data.department` (the German AD export value) is mapped through the `template.departments` list
+  to the selected language; unknown values pass through untouched. MJML output is
   auto-converted to HTML by `MjmlConverter` (the `mjml` CLI binary via symfony/process; `MJML_BINARY_PATH`
   overrides the PATH lookup - spatie's node-module import cannot work inside the phar). `template.urls.logo`
   feeds the HTML templates; a data-file `logo_url` overrides it per campaign. `template.urls.<network>` adds

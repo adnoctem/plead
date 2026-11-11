@@ -29,10 +29,11 @@ final class ServerTest extends TestCase
         $this->template = $this->base.'/templates/message.txt.twig';
         file_put_contents(
             $this->template,
-            "{% if deputyEmail is defined and deputyEmail %}forwarding:{{ deputyEmail }}{% else %}{{ 'absence'|trans({}, 'autoresponder', language) }}{% endif %}",
+            "{% for lang in render_languages|default([language]) %}{% if deputyEmail is defined and deputyEmail %}forwarding:{{ deputyEmail }}{% else %}{{ 'absence'|trans({}, 'autoresponder', lang) }}{% endif %}{% if not loop.last %}---{% endif %}{% endfor %}",
         );
 
         file_put_contents($this->base.'/translations/autoresponder.de.yaml', 'absence: "nicht weitergeleitet"');
+        file_put_contents($this->base.'/translations/autoresponder.en.yaml', 'absence: "not forwarded"');
 
         $this->dataFile = $this->base.'/data.yaml';
         file_put_contents($this->dataFile, 'firstname: Erika');
@@ -125,9 +126,22 @@ final class ServerTest extends TestCase
 
         self::assertTrue($data['ok']);
         self::assertContains('de', $data['languages']);
+        self::assertSame(['de'], $data['current']['languages']);
         self::assertNotEmpty($data['templates']);
         self::assertNotEmpty($data['dataFiles']);
         self::assertTrue($data['watch']);
+    }
+
+    public function testMultipleLanguagesRenderAndAreExposed(): void
+    {
+        $body = $this->request('/api/render', ['language' => 'de,en']);
+        $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertTrue($data['ok']);
+        self::assertSame(['de', 'en'], $data['render_languages']);
+        self::assertStringContainsString('nicht weitergeleitet', $data['source']);
+        self::assertStringContainsString('not forwarded', $data['source']);
+        self::assertStringContainsString('---', $data['source']);
     }
 
     public function testUnknownTemplateIsRejected(): void

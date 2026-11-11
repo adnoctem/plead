@@ -107,6 +107,29 @@ aside input:disabled {
   gap: 10px;
 }
 
+.language-picker {
+  margin-bottom: 13px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.language-picker .checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 5px;
+}
+
+.language-picker label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
 .actions {
   display: grid;
   grid-template-columns: 1fr;

@@ -6,6 +6,7 @@ namespace App\Tests\Template;
 
 use App\Template\AutoReplyRenderer;
 use App\Template\MjmlConverter;
+use App\Template\UnknownLanguageException;
 use App\Tests\Support\FakeBin;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -315,6 +316,142 @@ final class AutoReplyRendererTest extends TestCase
 
         self::assertStringContainsString('17.09.2026', $out);
         self::assertStringNotContainsString('DATA-FILE-WINS', $out);
+    }
+
+    public function testRenderLanguagesAreInjectedInTheRequestedOrder(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/multi.txt.twig';
+        file_put_contents(
+            $templateFile,
+            '{% for lang in render_languages %}[{{ lang }}] {{ "greeting"|trans({}, "autoresponder", lang) }};{% endfor %}',
+        );
+        $renderer = new AutoReplyRenderer($templateFile, $this->catalogs);
+
+        self::assertSame(
+            '[de] Hallo;[en] Hello;',
+            $renderer->renderMessage(null, null, null, null, ['de', 'en']),
+        );
+        self::assertSame(
+            '[en] Hello;[de] Hallo;',
+            $renderer->renderMessage(null, null, null, null, ['en', 'de']),
+        );
+        self::assertSame(['de', 'en'], $renderer->resolveLanguagesFor('de,en'));
+    }
+
+    public function testDefaultLanguagesFromTheConstructorAreUsedWhenNoneIsRequested(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/multi.txt.twig';
+        file_put_contents(
+            $templateFile,
+            '{% for lang in render_languages %}{{ "greeting"|trans({}, "autoresponder", lang) }};{% endfor %}',
+        );
+        $renderer = new AutoReplyRenderer(
+            $templateFile,
+            $this->catalogs,
+            defaultLanguages: ['en'],
+        );
+
+        self::assertSame(['en'], $renderer->defaultLanguages());
+        self::assertSame('Hello;', $renderer->renderMessage(null, null, null, null));
+    }
+
+    public function testUnknownLanguageInAListThrows(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $renderer = new AutoReplyRenderer($this->templateFile, $this->catalogs);
+
+        $this->expectException(UnknownLanguageException::class);
+        $this->expectExceptionMessage('Unknown autoresponder language "fr"');
+
+        $renderer->renderMessage(null, null, null, null, ['de', 'fr']);
+    }
+
+    public function testScalarDepartmentIsMappedThroughTheConfiguredLabels(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/department.txt.twig';
+        file_put_contents($templateFile, '{{ department[language] ?? department.de ?? department }}');
+        $dataFile = $this->base.'/department.yaml';
+        file_put_contents($dataFile, 'department: Verkauf'."\n");
+        $renderer = new AutoReplyRenderer(
+            $templateFile,
+            $this->catalogs,
+            departments: [
+                ['de' => 'Verkauf', 'en' => 'Sales'],
+                ['de' => 'Geschäftsleitung', 'en' => 'Management'],
+            ],
+        );
+
+        self::assertSame('Verkauf', $renderer->renderMessage($dataFile, null, null, null, 'de'));
+        self::assertSame('Sales', $renderer->renderMessage($dataFile, null, null, null, 'en'));
+    }
+
+    public function testDepartmentLocaleMapIsFilledFromTheConfiguredLabels(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/department.txt.twig';
+        file_put_contents($templateFile, '{{ department[language] ?? department.de ?? department }}');
+        $dataFile = $this->base.'/department.yaml';
+        file_put_contents($dataFile, "department:\n    de: Verkauf\n");
+        $renderer = new AutoReplyRenderer(
+            $templateFile,
+            $this->catalogs,
+            departments: [['de' => 'Verkauf', 'en' => 'Sales']],
+        );
+
+        self::assertSame('Sales', $renderer->renderMessage($dataFile, null, null, null, 'en'));
+    }
+
+    public function testExplicitDepartmentTranslationWinsOverTheConfiguredLabel(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/department.txt.twig';
+        file_put_contents($templateFile, '{{ department[language] ?? department.de ?? department }}');
+        $dataFile = $this->base.'/department.yaml';
+        file_put_contents($dataFile, "department:\n    de: Verkauf\n    en: Distribution\n");
+        $renderer = new AutoReplyRenderer(
+            $templateFile,
+            $this->catalogs,
+            departments: [['de' => 'Verkauf', 'en' => 'Sales']],
+        );
+
+        self::assertSame('Distribution', $renderer->renderMessage($dataFile, null, null, null, 'en'));
+    }
+
+    public function testUnknownDepartmentPassesThrough(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $this->writeCatalog('en', ['greeting' => 'Hello']);
+        $templateFile = $this->base.'/department.txt.twig';
+        file_put_contents($templateFile, '{{ department[language] ?? department.de ?? department }}');
+        $dataFile = $this->base.'/department.yaml';
+        file_put_contents($dataFile, 'department: Vertrieb'."\n");
+        $renderer = new AutoReplyRenderer(
+            $templateFile,
+            $this->catalogs,
+            departments: [['de' => 'Verkauf', 'en' => 'Sales']],
+        );
+
+        self::assertSame('Vertrieb', $renderer->renderMessage($dataFile, null, null, null, 'en'));
+    }
+
+    public function testDepartmentMapWithoutGermanKeyUsesItsFirstLabel(): void
+    {
+        $this->writeCatalog('de', ['greeting' => 'Hallo']);
+        $templateFile = $this->base.'/department.txt.twig';
+        file_put_contents($templateFile, '{{ department[language] ?? department.de ?? department }}');
+        $dataFile = $this->base.'/department.yaml';
+        file_put_contents($dataFile, "department:\n    en: Sales\n");
+        $renderer = new AutoReplyRenderer($templateFile, $this->catalogs);
+
+        self::assertSame('Sales', $renderer->renderMessage($dataFile, null, null, null, 'de'));
     }
 
     private function mjmlFixture(): string

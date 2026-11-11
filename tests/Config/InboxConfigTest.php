@@ -45,6 +45,21 @@ final class InboxConfigTest extends TestCase
         self::assertSame('Europe/Berlin', $settings->timezone->getName());
         self::assertNull($settings->template);
         self::assertNull($settings->translations);
+        self::assertSame([], $settings->language);
+    }
+
+    public function testLanguageListIsNormalizedForInboxSettings(): void
+    {
+        $config = $this->resolve($this->servers() + [
+            'watch' => ['inbox' => [
+                'paths' => ['root' => '/srv/inbox'],
+                'language' => ['de', 'en'],
+            ]],
+        ]);
+
+        $settings = InboxSettings::fromConfig($config);
+        self::assertNotNull($settings);
+        self::assertSame(['de', 'en'], $settings->language);
     }
 
     public function testRelativeArchivePathsResolveAgainstTheInbox(): void

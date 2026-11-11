@@ -243,8 +243,8 @@ watch:
     domain: company.com # mail domain for entries that use samAccountName
     timezone: Europe/Berlin # optional; defaults to the process TZ (match the Plesk server!)
     # data_file: /etc/plead/absence-data.yaml # baseline template variables
-    # language: de
-    # subject: "Automatische Antwort"
+    # language: de # or [de, en] for a bilingual reply
+    # subject: "Automatische Antwort" # fallback; the generator sets the entry subject
     # format: plain # plain|html; default: inferred from the rendered message
     # inclusive: true # end date counts as absence (template wording)
 
@@ -259,7 +259,22 @@ template:
     # github: "https://github.com/adnoctem"
     # x: "https://x.com/adnoctemcollective"
     # web: "https://adnoctem.co"
-  language: de # optional: render language for single-language templates
+  departments: # German AD label -> localized label(s)
+    - de: Verkauf
+      en: Sales
+    - de: Buchhaltung
+      en: Accounting
+    - de: IT
+      en: IT
+    - de: Logistik
+      en: Logistics
+    - de: Entwicklung
+      en: Engineering
+    - de: Marketing
+      en: Marketing
+    - de: Geschäftsleitung
+      en: Management
+  language: de # optional: one code or [de, en]
 
 # general config applying to every server
 mail:
@@ -315,8 +330,10 @@ it), and `watch` re-records diverging definitions every pass.
 `--subject` sets the reply subject (default: Plesk's `Re: <request_subject>`); `--format plain|html` selects the
 autoresponder content type (Plesk stores `text/plain`/`text/html`; the element order in the XML packet matters,
 see `docs/NOTES.md`). A rendered message that is HTML (e.g. the MJML template) is rejected unless
-the format is `html` — pass `--force` to store it with a non-html format anyway. `--language de|en` selects the render language (default: `template.language` or the first catalog language) —
-both the txt and the HTML templates render exactly one language per invocation.
+the format is `html` — pass `--force` to store it with a non-html format anyway. `--language de[,en]` selects one or
+more render languages (default: `template.language` or the first catalog language); `de,en` produces a bilingual
+reply with one body block per language and a shared two-button CTA row (the CTA links use the first
+language's contact values).
 `--template` renders a specific template for this invocation instead of
 `template.paths.auto_reply` — handy to preview the MJML variant before switching it in the config.
 
@@ -329,7 +346,8 @@ authoritative the same way. Any value that differs per language is a locale map,
 inside the language loop: `email: {de: buchhaltung@example.com, en: invoices@example.com}` renders the German
 address in the German section and the English one in the English section (a plain string applies to every
 language, and a locale missing from the map falls back to the German value). The same works for `department`,
-`phonenumber` and any future field. `logo_url` optionally overrides
+`phonenumber` and any future field. A scalar `department` (the German AD export value, e.g. `Verkauf`) is mapped
+through `template.departments` to the selected language; unknown values pass through unchanged. `logo_url` optionally overrides
 `template.urls.logo` for this autoresponder (e.g. a seasonal logo). With `--write-config` the data file path is
 persisted alongside the message file, so `watch` renders the identical message.
 
@@ -339,8 +357,8 @@ a pure dry check before anything goes live. It honors the same config fallback a
 
 **Translations.** All sentences live in catalog files under `template.paths.translations` (default `translations`,
 may point outside the phar): `resources/translations/autoresponder.de.yaml`, `autoresponder.en.yaml`, and so on — one file
-per language. The templates are pure structure: they loop over the languages found in the catalog directory, so
-**adding a language is a single new file** — no template or config edits. German (`de`) is the fallback locale: a
+per language. The templates are pure structure: they loop over the selected `render_languages` in the requested
+order, so **adding a language is a single new file plus selecting it** — no template edits. German (`de`) is the fallback locale: a
 missing entry in any catalog degrades to the German text, so raw keys are never shown and rendering never fails —
 a stale catalog cannot break the watcher. Each catalog also carries a `date_format` entry (e.g. `d.m.Y` vs
 `F j, Y`) so dates render locale-appropriately. The `resources/translations/` folder ships the German and English catalogs;
@@ -349,9 +367,10 @@ the MJML template (`resources/templates/autoresponder.mjml.twig`) shares the sam
 present, and `forwarded_to` with `%deputy%` when the absence carries one. Templates that render MJML markup are **converted to final HTML automatically** by the
 rendering pipeline (via the `mjml` CLI binary — install it with `npm install -g mjml` or set `MJML_BINARY_PATH`;
 the container image ships it), so the message stored on Plesk is ready to send. Both templates render
-**one language per invocation** (the `language` context variable — `--language`, `template.language` or a
-per-entry `language`; default: the first catalog language). In the HTML template the phone number and email
-inside the text are clickable `tel:`/`mailto:` links and the action buttons sit side by side below the card.
+**one or more languages per invocation** (`--language=de,en`, `template.language` or a per-entry `language`;
+default: the first catalog language). A bilingual HTML message keeps one CTA row: the button labels are joined
+(`Anrufen / Call us`, `E-Mail schreiben / Send an email`) instead of duplicating the buttons. In the HTML template
+the phone number and email inside the text are clickable `tel:`/`mailto:` links and the action buttons sit side by side below the card.
 The email is fully responsive: below 650px viewport width MJML stacks the columns, the 196px page gaps shrink
 to 56px and the card tightens its padding. Note that the mjml.io try-it-live pane is desktop-width only — to
 preview the mobile layout, shrink your browser window below 650px.
@@ -381,14 +400,14 @@ directly, `samAccountName` resolves through the account map or a domain fallback
   "endTime": "12:00",
   "deputyEmail": "vertretung@example.com",
   "timezone": "Europe/Berlin",
-  "language": "de",
-  "subject": "Automatische Antwort",
+  "language": ["de", "en"],
+  "subject": "Automatische Antwort / Automatic reply",
   "format": "html",
   "inclusive": true,
   "data": {
     "firstname": "Erika",
     "surname": "Mustermann",
-    "department": { "de": "Vertrieb" }
+    "department": "Verkauf"
   },
   "submittedAt": "2026-09-17T16:57:46.987+02:00"
 }
@@ -404,8 +423,12 @@ directly, `samAccountName` resolves through the account map or a domain fallback
 - **Expiry** — Plesk disables the reply itself via `end_date`, but forwarding has no end date, so
   `watch` removes the deputy forwarding once the absence has ended (and records it in the audit trail).
 - **`action: "cancel"`** — ends an absence immediately (disables the reply, removes the deputy).
+- **`language`** — one code or an ordered list; `["de", "en"]` renders both languages in one reply.
+  The generator should set a matching `subject` (`Automatische Antwort`, `Automatic reply`, or the
+  combined `Automatische Antwort / Automatic reply`); `watch.inbox.subject` is only a fallback.
 - **`data`** — arbitrary template variables, merged over `watch.inbox.data_file`; per-language maps
-  resolve as `key[lang] ?? key.de ?? key`.
+  resolve as `key[lang] ?? key.de ?? key`. A scalar `department` is the German AD export label and is
+  mapped through `template.departments` (e.g. `Verkauf` → `Sales`).
 - **File lifecycle** — valid files move to `processed/`; malformed files and unknown mailboxes move
   to `failed/` with a `<name>.json.error.txt` sidecar. `--dry-run` leaves files in place.
   Writers should emit UTF-8 without BOM and write atomically (`.tmp` + rename).

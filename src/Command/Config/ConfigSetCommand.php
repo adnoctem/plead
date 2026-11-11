@@ -7,6 +7,7 @@ namespace App\Command\Config;
 use App\Command\AbstractPleadCommand;
 use App\Config\ConfigFile;
 use App\Template\TemplateUrls;
+use App\Util\LanguageSelection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -80,7 +81,8 @@ final class ConfigSetCommand extends AbstractPleadCommand
 
         ConfigFile::write($target, $raw);
 
-        $output->writeln(sprintf('<info>%s</info> = <info>%s</info> written to %s', $key, $value, $target));
+        $display = is_array($typed) ? implode(', ', $typed) : (string) $typed;
+        $output->writeln(sprintf('<info>%s</info> = <info>%s</info> written to %s', $key, $display, $target));
 
         return self::SUCCESS;
     }
@@ -88,24 +90,46 @@ final class ConfigSetCommand extends AbstractPleadCommand
     /**
      * config:set receives raw strings; integer-typed keys must be stored as
      * ints or the next config load fails the schema validation.
+     *
+     * @return null|int|list<string>|string
      */
-    private function coerce(string $key, string $value, OutputInterface $output): int|string|null
+    private function coerce(string $key, string $value, OutputInterface $output): array|int|string|null
     {
-        if ('watch.interval' !== $key) {
-            return $value;
+        if ('watch.interval' === $key) {
+            if (!ctype_digit($value) || 0 === (int) $value) {
+                $output->writeln('<error>watch.interval must be a positive integer.</error>');
+
+                return null;
+            }
+
+            return (int) $value;
         }
 
-        if (!ctype_digit($value) || 0 === (int) $value) {
-            $output->writeln('<error>watch.interval must be a positive integer.</error>');
+        if (in_array($key, ['watch.inbox.language', 'template.language'], true)) {
+            if (!LanguageSelection::isValid($value)) {
+                $output->writeln('<error>The language value must be one code or a comma-separated list of codes.</error>');
 
-            return null;
+                return null;
+            }
+
+            $languages = LanguageSelection::normalize($value);
+            if ([] === $languages) {
+                $output->writeln('<error>The language value must contain at least one language code.</error>');
+
+                return null;
+            }
+
+            return 1 === count($languages) ? $languages[0] : $languages;
         }
 
-        return (int) $value;
+        return $value;
     }
 
-    /** @param array<string, mixed> $raw */
-    private static function nestedSet(array &$raw, string $key, int|string $value): void
+    /**
+     * @param array<string, mixed>         $raw
+     * @param null|int|list<string>|string $value
+     */
+    private static function nestedSet(array &$raw, string $key, array|int|string|null $value): void
     {
         $segments = explode('.', $key);
         $current = &$raw;
