@@ -14,6 +14,35 @@ final class MailGroupRepository
         private readonly string $server,
     ) {}
 
+    /** Import observed history without overwriting a concurrent intent. */
+    public function recordObserved(string $listEmail, string $address, bool $removed): void
+    {
+        $statement = $this->connection->pdo()->prepare(
+            'INSERT INTO mail_recipients (server, list_email, recipient_email, removed_at, reconciled, reconciled_at, updated_at)
+             VALUES (:server, :owner, :member, :removed, 1, :now, :now)
+             ON CONFLICT DO NOTHING',
+        );
+        $now = DateNormalizer::now();
+        $statement->execute([
+            'server' => $this->server, 'owner' => $listEmail, 'member' => $address,
+            'removed' => $removed ? $now : null, 'now' => $now,
+        ]);
+    }
+
+    public function preserveExistingDeputy(string $email, string $deputy): void
+    {
+        // Keep pending removals under local control. A confirmed tombstone
+        // followed by a live route indicates the route was restored externally.
+        $statement = $this->connection->pdo()->prepare(
+            'INSERT INTO mail_recipients (server, list_email, recipient_email, reconciled, reconciled_at, updated_at)
+             VALUES (:server, :email, :deputy, 1, :now, :now)
+             ON CONFLICT(server, list_email, recipient_email) DO UPDATE SET
+                 removed_at = NULL, updated_at = :now, reconciled_at = :now
+             WHERE removed_at IS NOT NULL AND reconciled = 1',
+        );
+        $statement->execute(['server' => $this->server, 'email' => $email, 'deputy' => $deputy, 'now' => DateNormalizer::now()]);
+    }
+
     /** Add or re-activate a recipient for a list. */
     public function upsertActive(string $listEmail, string $recipientEmail): void
     {
@@ -92,22 +121,23 @@ final class MailGroupRepository
         return array_column($statement->fetchAll(\PDO::FETCH_ASSOC), 'list_email');
     }
 
-    /**
-     * Mark every recipient of a list as confirmed on Plesk. Only called after
-     * the whole diff has been applied, so a partially failed pass stays dirty
-     * and the watcher retries (the RPCs are idempotent).
-     */
-    public function markListReconciled(string $listEmail): void
+    /** @param null|string[] $applied membership observed or applied on Plesk */
+    public function markListReconciled(string $listEmail, ?array $applied = null): void
     {
+        $applied ??= $this->activeRecipients($listEmail);
         $statement = $this->connection->pdo()->prepare(
-            'UPDATE mail_recipients
-             SET reconciled = 1, reconciled_at = :reconciled_at
-             WHERE server = :server AND list_email = :list_email',
+            'WITH matches AS (
+                SELECT recipient_email, ((removed_at IS NULL) = (recipient_email IN (SELECT value FROM json_each(:applied)))) AS confirmed
+                FROM mail_recipients WHERE server = :server AND list_email = :owner
+             )
+             UPDATE mail_recipients SET reconciled = matches.confirmed,
+                 reconciled_at = CASE WHEN matches.confirmed THEN :now ELSE NULL END
+             FROM matches WHERE server = :server AND list_email = :owner
+                 AND mail_recipients.recipient_email = matches.recipient_email',
         );
         $statement->execute([
-            'reconciled_at' => DateNormalizer::now(),
-            'server' => $this->server,
-            'list_email' => $listEmail,
+            'applied' => json_encode(array_values($applied), JSON_THROW_ON_ERROR),
+            'server' => $this->server, 'owner' => $listEmail, 'now' => DateNormalizer::now(),
         ]);
     }
 

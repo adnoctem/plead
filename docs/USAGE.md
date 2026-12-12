@@ -320,8 +320,11 @@ the mailbox — it is not a redirect.
 **Expiry.** Plesk disables the reply itself at `end_date`, but forwarding has no
 end date: `watch` removes the deputy forwarding once the absence has ended and
 disables the row (audit trail). `action: "cancel"` does the same immediately.
-Existing forwarding on a mailbox is adopted before the deputy is added, so only
-the deputy is removed again on expiry.
+The watcher activates deputy forwarding on the first pass within the scheduled
+window. Cancellation, replacement and expiry release forwarding added for that
+absence. A route to the same deputy that existed before activation is preserved.
+Older databases do not record who added a deputy route. Review any active
+absences from before this change and manually retire their temporary routes.
 
 **File lifecycle.** Valid files move to `processed/`; malformed files and
 unknown mailboxes move to `failed/` with a `<name>.json.error.txt` sidecar.

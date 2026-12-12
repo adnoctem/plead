@@ -26,19 +26,7 @@ final class MailAliasReconciler
      */
     public function adopt(string $email): bool
     {
-        if ($this->repository->hasHistory($email)) {
-            return false;
-        }
-
-        foreach ($this->gateway->getAliases($email) as $alias) {
-            $this->repository->upsertActive($email, $alias);
-        }
-
-        // Adoption mirrors the server, so there is nothing left to push.
-        $this->repository->markListReconciled($email);
-        $this->syncLog->log('mail_alias', $email, 'adopt', 'ok');
-
-        return true;
+        return $this->syncLog->withReconcileLock('mail_alias', fn (): bool => $this->adoptLocked($email));
     }
 
     /**
@@ -60,6 +48,27 @@ final class MailAliasReconciler
 
     /** @return bool true if the mailbox was changed on the Plesk side */
     public function reconcile(string $email): bool
+    {
+        return $this->syncLog->withReconcileLock('mail_alias', fn (): bool => $this->reconcileLocked($email));
+    }
+
+    private function adoptLocked(string $email): bool
+    {
+        if ($this->repository->hasHistory($email)) {
+            return false;
+        }
+
+        foreach ($this->gateway->getAliases($email) as $alias) {
+            $this->repository->recordObserved($email, $alias, false);
+        }
+
+        // Adoption mirrors the server, so there is nothing left to push.
+        $this->syncLog->log('mail_alias', $email, 'adopt', 'ok');
+
+        return true;
+    }
+
+    private function reconcileLocked(string $email): bool
     {
         try {
             $actual = $this->gateway->getAliases($email);
@@ -86,7 +95,7 @@ final class MailAliasReconciler
             // mailbox's watcher flag is cleared (e.g. a prior partial pass
             // completed).
             if (!$this->dryRun) {
-                $this->repository->markListReconciled($email);
+                $this->repository->markListReconciled($email, $desired);
             }
 
             return false;
@@ -105,7 +114,7 @@ final class MailAliasReconciler
             // The whole diff is in place, so every alias of this mailbox
             // matches the desired state. A partial failure keeps the mailbox
             // dirty so the next pass retries the remaining diff.
-            $this->repository->markListReconciled($email);
+            $this->repository->markListReconciled($email, $desired);
         }
 
         return !$failed;
@@ -132,7 +141,7 @@ final class MailAliasReconciler
                 foreach ($aliases as $alias) {
                     // Records removal of server-only/leaver aliases in the
                     // history (idempotent if the intent was already stored).
-                    $this->repository->remove($email, $alias);
+                    $this->repository->recordObserved($email, $alias, true);
                 }
             }
 

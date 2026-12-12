@@ -52,8 +52,10 @@ final class AutoReplyRepository
      * Mark an entry disabled. The row is deliberately kept - the status
      * column and the sync log form the audit trail - but reconciled is reset
      * so the watcher still has to push the disable to Plesk.
+     *
+     * @return null|array<string, mixed> the precise disable intent queued
      */
-    public function disable(string $email): void
+    public function disable(string $email, ?string $expectedEnd = null, ?string $expectedDeputy = null): ?array
     {
         $statement = $this->connection->pdo()->prepare(
             <<<'SQL'
@@ -63,13 +65,20 @@ final class AutoReplyRepository
                     reconciled_at = NULL,
                     updated_at = :updated_at
                 WHERE server = :server AND email = :email
+                    AND (:expected_end IS NULL OR (end_date = :expected_end
+                        AND deputy_email = :expected_deputy AND status = 'scheduled'))
+                RETURNING *
                 SQL,
         );
         $statement->execute([
             'server' => $this->server,
             'email' => $email,
+            'expected_end' => $expectedEnd,
+            'expected_deputy' => $expectedDeputy,
             'updated_at' => DateNormalizer::now(),
         ]);
+
+        return $statement->fetch(\PDO::FETCH_ASSOC) ?: null;
     }
 
     /** @return null|array<string, mixed> */
@@ -119,13 +128,24 @@ final class AutoReplyRepository
         return $this->dueRows($statement->fetchAll(\PDO::FETCH_ASSOC), $now);
     }
 
-    public function markReconciled(string $email, string $reconciledAt): void
+    /** @param null|array<string, mixed> $applied desired state sent to Plesk */
+    public function markReconciled(string $email, string $reconciledAt, ?array $applied = null): void
     {
+        $applied ??= $this->find($email);
+        if (null === $applied) {
+            return;
+        }
+
+        $fields = ['status', 'message', 'subject', 'format', 'start_date', 'end_date', 'deputy_email', 'updated_at'];
+        $matches = implode(' AND ', array_map(static fn (string $field): string => $field.' = :'.$field, $fields));
         $statement = $this->connection->pdo()->prepare(
-            'UPDATE auto_replies SET reconciled = 1, reconciled_at = :reconciled_at
-             WHERE server = :server AND email = :email',
+            "UPDATE auto_replies SET reconciled = ({$matches}),
+                reconciled_at = CASE WHEN ({$matches}) THEN :reconciled_at ELSE NULL END
+             WHERE server = :server AND email = :email",
         );
-        $statement->execute(['reconciled_at' => $reconciledAt, 'server' => $this->server, 'email' => $email]);
+        $statement->execute(array_intersect_key($applied, array_flip($fields)) + [
+            'reconciled_at' => $reconciledAt, 'server' => $this->server, 'email' => $email,
+        ]);
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -138,6 +158,57 @@ final class AutoReplyRepository
         $statement->execute(['server' => $this->server]);
 
         return $statement->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array{email: string, deputy_email: string}> due forwarding candidates */
+    public function dueDeputies(\DateTimeImmutable $now): array
+    {
+        $statement = $this->connection->pdo()->prepare(
+            "SELECT email, deputy_email FROM auto_replies WHERE server = :server AND status = 'scheduled'
+             AND deputy_email != '' AND julianday(:now) BETWEEN julianday(start_date) AND julianday(end_date)
+             AND NOT EXISTS (SELECT 1 FROM mail_recipients WHERE server = auto_replies.server
+                 AND list_email = email AND recipient_email = deputy_email COLLATE NOCASE AND removed_at IS NULL)",
+        );
+        $statement->execute(['server' => $this->server, 'now' => $now->format(\DateTimeInterface::ATOM)]);
+
+        return $statement->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Claim and queue only the route required by the current schedule. */
+    public function activateDeputy(string $email, string $expectedDeputy, \DateTimeImmutable $now): void
+    {
+        $pdo = $this->connection->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $insert = $pdo->prepare(
+                "INSERT INTO mail_recipients (server, list_email, recipient_email, updated_at)
+                 SELECT server, email, deputy_email, :now FROM auto_replies
+                 WHERE server = :server AND email = :email AND status = 'scheduled'
+                     AND deputy_email = :deputy AND julianday(:now) BETWEEN julianday(start_date) AND julianday(end_date)
+                     AND NOT EXISTS (SELECT 1 FROM mail_recipients WHERE server = auto_replies.server
+                         AND list_email = email AND recipient_email = deputy_email COLLATE NOCASE AND removed_at IS NULL)
+                 ON CONFLICT(server, list_email, recipient_email) DO UPDATE SET
+                     removed_at = NULL, reconciled = 0, reconciled_at = NULL, updated_at = :now
+                 WHERE removed_at IS NOT NULL
+                 RETURNING recipient_email",
+            );
+            $insert->execute(['server' => $this->server, 'email' => $email, 'deputy' => $expectedDeputy, 'now' => $now->format(\DateTimeInterface::ATOM)]);
+            $deputy = $insert->fetchColumn();
+            $insert->closeCursor();
+            if (false !== $deputy) {
+                $claim = $pdo->prepare(
+                    'INSERT INTO inbox_deputies (server, email, deputy, active) VALUES (:server, :email, :deputy, 1)
+                     ON CONFLICT(server, email, deputy) DO UPDATE SET active = 1',
+                );
+                $claim->execute(['server' => $this->server, 'email' => $email, 'deputy' => $deputy]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+
+            throw $e;
+        }
     }
 
     /**

@@ -34,6 +34,7 @@ final class InboxProcessorTest extends TestCase
     private InboxSettings $settings;
     private InboxProcessor $processor;
     private Logger $logger;
+    private InboxExpiry $expiry;
 
     protected function setUp(): void
     {
@@ -48,6 +49,13 @@ final class InboxProcessorTest extends TestCase
         $this->syncLog = new SyncLogRepository($connection, 'fake.local');
         $this->logger = new Logger('test', [new NullHandler()]);
 
+        $this->expiry = new InboxExpiry(
+            $this->autoReplies,
+            new MailGroupReconciler($this->forwardings, $this->syncLog, $this->gateway, $this->logger, false),
+            $this->syncLog,
+            $this->logger,
+            false,
+        );
         $this->settings = InboxSettings::fromConfig([
             'watch' => ['inbox' => [
                 'paths' => ['root' => $this->inbox],
@@ -136,6 +144,9 @@ final class InboxProcessorTest extends TestCase
             'deputyEmail' => 'deputy@company.com',
         ]));
         self::assertSame(1, $this->processor->process());
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-16'));
+        self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-17T12:00:00+02:00'));
         self::assertSame(['deputy@company.com'], $this->forwardings->activeRecipients('user@company.com'));
 
         $this->writeEntry('second.json', $this->payload([
@@ -166,6 +177,9 @@ final class InboxProcessorTest extends TestCase
         $this->writeEntry('user.json', $payload);
 
         self::assertSame(1, $this->processor->process());
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-16'));
+        self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-17T12:00:00+02:00'));
 
         $row = $this->autoReplies->find('user@company.com');
         self::assertNotNull($row);
@@ -187,6 +201,9 @@ final class InboxProcessorTest extends TestCase
         $this->writeEntry('user.json', $payload);
 
         $this->processor->process();
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-16'));
+        self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-17T12:00:00+02:00'));
 
         self::assertSame(
             ['deputy@company.com', 'existing@example.com'],
@@ -205,6 +222,9 @@ final class InboxProcessorTest extends TestCase
             'deputyEmail' => 'first@company.com',
         ]));
         $this->processor->process();
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-16'));
+        self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-17T12:00:00+02:00'));
 
         $this->writeEntry('user.json', $this->payload([
             'email' => 'user@company.com',
@@ -363,7 +383,7 @@ final class InboxProcessorTest extends TestCase
             '',
             'deputy@company.com',
         );
-        $this->forwardings->upsertActive('user@company.com', 'deputy@company.com');
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2026-09-17T12:00:00+02:00'));
 
         $this->writeEntry('cancel.json', $this->payload([
             'action' => 'cancel',
@@ -389,9 +409,9 @@ final class InboxProcessorTest extends TestCase
             '',
             'deputy@company.com',
         );
-        $this->forwardings->upsertActive('user@company.com', 'deputy@company.com');
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2020-01-02'));
 
-        $expiry = new InboxExpiry($this->autoReplies, $this->forwardings, $this->syncLog, $this->logger, false);
+        $expiry = $this->expiry;
 
         self::assertSame(1, $expiry->expire(new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
 
@@ -400,6 +420,54 @@ final class InboxProcessorTest extends TestCase
         self::assertSame('disabled', $row['status']);
         self::assertSame([], $this->forwardings->activeRecipients('user@company.com'));
         self::assertSame(0, $expiry->expire(new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
+    }
+
+    public function testPermanentDeputyForwardingSurvivesExpiry(): void
+    {
+        $email = 'user@company.com';
+        $deputy = 'deputy@company.com';
+        $this->gateway->forwarding[$email] = [$deputy];
+        $this->autoReplies->upsert($email, 'absence', '2020-01-01', '2020-01-05', deputyEmail: $deputy);
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2020-01-02'));
+        $this->expiry->expire(new \DateTimeImmutable('2020-01-06'));
+
+        self::assertSame([$deputy], $this->forwardings->activeRecipients($email));
+    }
+
+    public function testExternallyAddedDeputyOnManagedMailboxSurvivesExpiry(): void
+    {
+        $email = 'user@company.com';
+        $deputy = 'deputy@company.com';
+        $this->forwardings->upsertActive($email, 'other@company.com');
+        $this->gateway->forwarding[$email] = ['other@company.com', $deputy];
+        $this->autoReplies->upsert($email, 'absence', '2020-01-01', '2020-01-05', deputyEmail: $deputy);
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2020-01-02'));
+        $this->expiry->expire(new \DateTimeImmutable('2020-01-06'));
+
+        self::assertSame([$deputy, 'other@company.com'], $this->forwardings->activeRecipients($email));
+    }
+
+    public function testExplicitForwardingIntentTakesOverTemporaryRoute(): void
+    {
+        $email = 'user@company.com';
+        $deputy = 'deputy@company.com';
+        $this->autoReplies->upsert($email, 'absence', '2020-01-01', '2020-01-05', deputyEmail: $deputy);
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2020-01-02'));
+        $this->forwardings->upsertActive($email, $deputy);
+        $this->autoReplies->disable($email);
+
+        self::assertSame([$deputy], $this->forwardings->activeRecipients($email));
+    }
+
+    public function testManualReplacementReleasesTemporaryDeputy(): void
+    {
+        $email = 'user@company.com';
+        $this->autoReplies->upsert($email, 'absence', '2020-01-01', '2020-01-05', deputyEmail: 'deputy@company.com');
+        $this->expiry->activateDueDeputies(new \DateTimeImmutable('2020-01-02'));
+        $this->autoReplies->upsert($email, 'new reply', '2020-01-02', '2020-01-08');
+
+        self::assertSame([], $this->forwardings->activeRecipients($email));
+        self::assertSame([$email], $this->forwardings->unreconciledLists());
     }
 
     public function testExpiryIgnoresRunningAndDeputyLessEntries(): void
@@ -420,7 +488,7 @@ final class InboxProcessorTest extends TestCase
             '2020-01-05T23:59:59+01:00',
         );
 
-        $expiry = new InboxExpiry($this->autoReplies, $this->forwardings, $this->syncLog, $this->logger, false);
+        $expiry = $this->expiry;
 
         self::assertSame(0, $expiry->expire(new \DateTimeImmutable('2026-01-01T00:00:00+01:00')));
         $running = $this->autoReplies->find('running@company.com');
@@ -455,8 +523,6 @@ final class InboxProcessorTest extends TestCase
         return new InboxProcessor(
             $settings,
             $this->autoReplies,
-            $this->forwardings,
-            new MailGroupReconciler($this->forwardings, $this->syncLog, $this->gateway, $this->logger, $dryRun),
             $this->syncLog,
             $this->gateway,
             new AutoReplyRenderer($templates.'/autoresponder.txt.twig', $translations),

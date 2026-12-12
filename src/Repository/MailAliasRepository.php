@@ -14,6 +14,21 @@ final class MailAliasRepository
         private readonly string $server,
     ) {}
 
+    /** Import observed history without overwriting a concurrent intent. */
+    public function recordObserved(string $email, string $alias, bool $removed): void
+    {
+        $statement = $this->connection->pdo()->prepare(
+            'INSERT INTO mail_aliases (server, email, alias_email, removed_at, reconciled, reconciled_at, updated_at)
+             VALUES (:server, :owner, :member, :removed, 1, :now, :now)
+             ON CONFLICT DO NOTHING',
+        );
+        $now = DateNormalizer::now();
+        $statement->execute([
+            'server' => $this->server, 'owner' => $email, 'member' => $alias,
+            'removed' => $removed ? $now : null, 'now' => $now,
+        ]);
+    }
+
     /** Add or re-activate an alias for a mailbox. */
     public function upsertActive(string $email, string $aliasEmail): void
     {
@@ -91,22 +106,23 @@ final class MailAliasRepository
         return array_column($statement->fetchAll(\PDO::FETCH_ASSOC), 'email');
     }
 
-    /**
-     * Mark every alias of a mailbox as confirmed on Plesk. Only called after
-     * the whole diff has been applied, so a partially failed pass stays dirty
-     * and the reconciler retries (the RPCs are idempotent).
-     */
-    public function markListReconciled(string $email): void
+    /** @param null|string[] $applied membership observed or applied on Plesk */
+    public function markListReconciled(string $email, ?array $applied = null): void
     {
+        $applied ??= $this->activeAliases($email);
         $statement = $this->connection->pdo()->prepare(
-            'UPDATE mail_aliases
-             SET reconciled = 1, reconciled_at = :reconciled_at
-             WHERE server = :server AND email = :email',
+            'WITH matches AS (
+                SELECT alias_email, ((removed_at IS NULL) = (alias_email IN (SELECT value FROM json_each(:applied)))) AS confirmed
+                FROM mail_aliases WHERE server = :server AND email = :owner
+             )
+             UPDATE mail_aliases SET reconciled = matches.confirmed,
+                 reconciled_at = CASE WHEN matches.confirmed THEN :now ELSE NULL END
+             FROM matches WHERE server = :server AND email = :owner
+                 AND mail_aliases.alias_email = matches.alias_email',
         );
         $statement->execute([
-            'reconciled_at' => DateNormalizer::now(),
-            'server' => $this->server,
-            'email' => $email,
+            'applied' => json_encode(array_values($applied), JSON_THROW_ON_ERROR),
+            'server' => $this->server, 'owner' => $email, 'now' => DateNormalizer::now(),
         ]);
     }
 

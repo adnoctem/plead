@@ -25,19 +25,19 @@ final class MailAddressRepository
      */
     public function renameLocal(string $oldEmail, string $newEmail): void
     {
-        $statement = $this->connection->pdo()->prepare(
-            'UPDATE auto_replies SET email = :new_email WHERE server = :server AND email = :old_email',
-        );
-        $statement->execute(['new_email' => $newEmail, 'server' => $this->server, 'old_email' => $oldEmail]);
+        $pdo = $this->connection->pdo();
+        $pdo->beginTransaction();
 
-        $statement = $this->connection->pdo()->prepare(
-            'UPDATE mail_aliases SET email = :new_email WHERE server = :server AND email = :old_email',
-        );
-        $statement->execute(['new_email' => $newEmail, 'server' => $this->server, 'old_email' => $oldEmail]);
+        try {
+            foreach (['auto_replies' => 'email', 'mail_aliases' => 'email', 'mail_recipients' => 'list_email', 'inbox_deputies' => 'email'] as $table => $column) {
+                $statement = $pdo->prepare("UPDATE {$table} SET {$column} = :new_email WHERE server = :server AND {$column} = :old_email");
+                $statement->execute(['new_email' => $newEmail, 'server' => $this->server, 'old_email' => $oldEmail]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
 
-        $statement = $this->connection->pdo()->prepare(
-            'UPDATE mail_recipients SET list_email = :new_email WHERE server = :server AND list_email = :old_email',
-        );
-        $statement->execute(['new_email' => $newEmail, 'server' => $this->server, 'old_email' => $oldEmail]);
+            throw $e;
+        }
     }
 }

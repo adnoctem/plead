@@ -43,23 +43,50 @@ final class MailGroupReconciler
      */
     public function adopt(string $listEmail): bool
     {
+        return $this->syncLog->withReconcileLock('mail_group', fn (): bool => $this->adoptLocked($listEmail));
+    }
+
+    /** Preserve a live route to the deputy even on an already managed mailbox. */
+    public function adoptForAbsence(string $email, string $deputy): void
+    {
+        $this->syncLog->withReconcileLock('mail_group', function () use ($email, $deputy): void {
+            if ($this->adoptLocked($email)) {
+                return;
+            }
+
+            foreach ($this->gateway->getForwarding($email) as $recipient) {
+                if (0 === strcasecmp($recipient, $deputy)) {
+                    $this->repository->preserveExistingDeputy($email, $recipient);
+
+                    return;
+                }
+            }
+        });
+    }
+
+    /** @return bool true if the list was changed on the Plesk side */
+    public function reconcile(string $listEmail): bool
+    {
+        return $this->syncLog->withReconcileLock('mail_group', fn (): bool => $this->reconcileLocked($listEmail));
+    }
+
+    private function adoptLocked(string $listEmail): bool
+    {
         if ($this->repository->hasHistory($listEmail)) {
             return false;
         }
 
         foreach ($this->gateway->getForwarding($listEmail) as $address) {
-            $this->repository->upsertActive($listEmail, $address);
+            $this->repository->recordObserved($listEmail, $address, false);
         }
 
         // Adoption mirrors the server, so there is nothing left to push.
-        $this->repository->markListReconciled($listEmail);
         $this->syncLog->log('mail_group', $listEmail, 'adopt', 'ok');
 
         return true;
     }
 
-    /** @return bool true if the list was changed on the Plesk side */
-    public function reconcile(string $listEmail): bool
+    private function reconcileLocked(string $listEmail): bool
     {
         try {
             $actual = $this->gateway->getForwarding($listEmail);
@@ -105,7 +132,7 @@ final class MailGroupReconciler
             // No drift: the desired state is already in place, so the list's
             // watcher flag is cleared (e.g. a prior partial pass completed).
             if (!$this->dryRun) {
-                $this->repository->markListReconciled($listEmail);
+                $this->repository->markListReconciled($listEmail, $desired);
             }
 
             return false;
@@ -124,7 +151,7 @@ final class MailGroupReconciler
             // The whole diff is in place, so every recipient of this list
             // matches the desired state. A partial failure keeps the list
             // dirty so the watcher retries the remaining diff.
-            $this->repository->markListReconciled($listEmail);
+            $this->repository->markListReconciled($listEmail, $desired);
         }
 
         return !$failed;
@@ -147,7 +174,7 @@ final class MailGroupReconciler
             $this->syncLog->resolve($logId, $this->dryRun ? 'dry-run' : 'ok');
 
             if (!$this->dryRun) {
-                $this->repository->markListReconciled($listEmail);
+                $this->repository->markListReconciled($listEmail, $desired);
             }
 
             $this->logger->info('Created mail group {list} with {count} recipients', [
@@ -188,7 +215,7 @@ final class MailGroupReconciler
                 foreach ($addresses as $address) {
                     // Records removal of server-only/leaver addresses in the
                     // history (idempotent if the intent was already stored).
-                    $this->repository->remove($listEmail, $address);
+                    $this->repository->recordObserved($listEmail, $address, true);
                 }
             }
 

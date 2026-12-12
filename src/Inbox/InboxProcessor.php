@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Inbox;
 
 use App\Gateway\PleskMailGateway;
-use App\Reconciler\MailGroupReconciler;
 use App\Repository\AutoReplyRepository;
-use App\Repository\MailGroupRepository;
 use App\Repository\SyncLogRepository;
 use App\Template\AutoReplyRenderer;
 use App\Template\UnknownLanguageException;
@@ -31,8 +29,6 @@ final class InboxProcessor
     public function __construct(
         private readonly InboxSettings $settings,
         private readonly AutoReplyRepository $autoReplies,
-        private readonly MailGroupRepository $forwardings,
-        private readonly MailGroupReconciler $forwardingReconciler,
         private readonly SyncLogRepository $syncLog,
         private readonly PleskMailGateway $gateway,
         private readonly AutoReplyRenderer $renderer,
@@ -193,16 +189,6 @@ final class InboxProcessor
             array_merge($entry->data, ['deputyEmail' => $entry->deputyEmail ?? '']),
         );
 
-        $existing = $this->autoReplies->find($entry->email);
-        $previousDeputy = null !== $existing ? trim((string) ($existing['deputy_email'] ?? '')) : '';
-
-        // A new entry supersedes an older inbox run: drop a deputy it no
-        // longer carries. Expiry already disables the reply, but forwarding
-        // is explicit and has to be removed by hand.
-        if ('' !== $previousDeputy && $previousDeputy !== $entry->deputyEmail) {
-            $this->forwardings->remove($entry->email, $previousDeputy);
-        }
-
         $format = $entry->format ?? $this->settings->format;
         if (null === $format) {
             // MJML templates render HTML; store the matching content type so
@@ -227,14 +213,6 @@ final class InboxProcessor
             $entry->deputyEmail ?? '',
         );
 
-        if (null !== $entry->deputyEmail) {
-            // Preserve forwarding that already existed on the mailbox: adopt
-            // imports it on first touch, the deputy is added on top and only
-            // the deputy is removed again on expiry.
-            $this->forwardingReconciler->adopt($entry->email);
-            $this->forwardings->upsertActive($entry->email, $entry->deputyEmail);
-        }
-
         $this->syncLog->resolve($logId, $this->dryRun ? 'dry-run' : 'ok');
 
         $this->logger->info('Inbox absence applied for {email} ({mode})', [
@@ -248,9 +226,8 @@ final class InboxProcessor
     private function cancel(InboxEntry $entry): int
     {
         $existing = $this->autoReplies->find($entry->email);
-        $deputy = null !== $existing ? trim((string) ($existing['deputy_email'] ?? '')) : '';
 
-        if (null === $existing || ('disabled' === $existing['status'] && '' === $deputy)) {
+        if (null === $existing || 'disabled' === $existing['status']) {
             $this->logger->info('Inbox cancel for {email}: no active absence to cancel.', [
                 'email' => $entry->email,
             ]);
@@ -259,9 +236,6 @@ final class InboxProcessor
         }
 
         $logId = $this->syncLog->logPending('auto_reply', $entry->email, 'cancel', ['source' => 'inbox']);
-        if ('' !== $deputy) {
-            $this->forwardings->remove($entry->email, $deputy);
-        }
         $this->autoReplies->disable($entry->email);
         $this->syncLog->resolve($logId, $this->dryRun ? 'dry-run' : 'ok');
 

@@ -221,7 +221,7 @@ final class WatchCommandTest extends TestCase
         $row = $this->context->autoReplyRepository()->find('user@company.com');
         self::assertNotNull($row);
         self::assertSame('deputy@company.com', $row['deputy_email']);
-        self::assertSame(['deputy@company.com'], $this->gateway->forwarding['user@company.com']);
+        self::assertArrayNotHasKey('user@company.com', $this->gateway->forwarding);
         self::assertFileExists($inbox.'/processed/user.json');
     }
 

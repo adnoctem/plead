@@ -15,6 +15,35 @@ final class SyncLogRepository
     ) {}
 
     /**
+     * Serialize read/diff/push operations against the same kind of resource
+     * on one server. SQLite intent writers remain available during the RPC.
+     *
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    public function withReconcileLock(string $resourceType, callable $operation): mixed
+    {
+        $path = $this->connection->path().'.'.hash('sha256', $this->server.'|'.$resourceType).'.lock';
+        $lock = fopen($path, 'c');
+        if (false === $lock) {
+            throw new \RuntimeException('Unable to open reconciliation lock.');
+        }
+
+        try {
+            if (!flock($lock, LOCK_EX)) {
+                throw new \RuntimeException('Unable to acquire reconciliation lock.');
+            }
+
+            return $operation();
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    /**
      * Record an intent BEFORE the mutation reaches Plesk. The returned id is
      * passed to resolve() once the outcome is known, so the audit trail
      * always captures what was attempted - even if the RPC never happened.

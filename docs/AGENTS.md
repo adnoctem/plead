@@ -40,7 +40,7 @@ same before building. `git-version` injects the git tag/commit into `src/Applica
   `plead-<host>.watch.pid`), interval from `watch.interval` config. Each pass: inbox files first
   (`watch.inbox`, see below), then inbox expiry, then auto-reply definitions (re-record diverging
   `mail.autoresponder` entries), then rule engine (derives desired recipients
-  of `mail.group` entries from live addresses, writes intents), then autoresponder/group/alias
+  of `mail.group` entries from complete live listings, writes intents), then due deputy activation and autoresponder/group/alias
   reconcilers push. `Spinner` (braille frames, CR+`ESC[2K`) animates the wait; only when stdout is a TTY.
 - **Inbox (`watch.inbox`).** External tools drop one absence JSON per mailbox into a watched
   directory (`src/Inbox/`): `InboxEntry` parses/validates schema v1 (`email` or `samAccountName`+`domain`,

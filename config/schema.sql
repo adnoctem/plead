@@ -69,3 +69,52 @@ CREATE TABLE IF NOT EXISTS sync_log (
     -- {"from": "a@b", "to": "c@b"} for renames
     occurred_at TEXT NOT NULL
 );
+
+-- Ownership of a forwarding created by an absence. An existing forwarding
+-- is never claimed. Keep released entries as history.
+CREATE TABLE IF NOT EXISTS inbox_deputies (
+    server TEXT NOT NULL,
+    email TEXT NOT NULL,
+    deputy TEXT NOT NULL,
+    active INTEGER NOT NULL,
+    PRIMARY KEY (server, email, deputy)
+);
+
+-- Every source of auto-reply intents uses this table. Release an owned route
+-- atomically when any source replaces, reschedules or disables the absence.
+CREATE TRIGGER IF NOT EXISTS release_inbox_deputy
+AFTER UPDATE OF deputy_email, status, start_date, end_date ON auto_replies
+WHEN
+    old.deputy_email != '' AND (
+        new.status = 'disabled' OR old.deputy_email != new.deputy_email
+        OR old.start_date != new.start_date OR old.end_date != new.end_date
+    ) AND EXISTS (
+        SELECT 1 FROM inbox_deputies
+        WHERE
+            inbox_deputies.server = old.server
+            AND inbox_deputies.email = old.email
+            AND inbox_deputies.deputy = old.deputy_email
+            AND inbox_deputies.active = 1
+    )
+BEGIN
+    UPDATE mail_recipients SET
+        removed_at = new.updated_at,
+        reconciled = 0, reconciled_at = NULL, updated_at = new.updated_at
+    WHERE
+        server = old.server AND list_email = old.email
+        AND recipient_email = old.deputy_email;
+    UPDATE inbox_deputies SET active = 0
+    WHERE
+        server = old.server AND email = old.email AND deputy = old.deputy_email;
+END;
+
+-- An explicit recipient intent takes over an absence-managed route.
+-- Confirmation updates touch only reconciled and reconciled_at.
+CREATE TRIGGER IF NOT EXISTS supersede_deputy_ownership
+AFTER UPDATE OF removed_at ON mail_recipients
+BEGIN
+    UPDATE inbox_deputies SET active = 0
+    WHERE
+        server = new.server AND email = new.list_email
+        AND deputy = new.recipient_email AND active = 1;
+END;

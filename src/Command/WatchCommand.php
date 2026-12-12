@@ -75,6 +75,8 @@ final class WatchCommand extends AbstractPleadCommand
             $changed += $context->groupRuleEngine()->applyAll($entries);
         }
 
+        $context->inboxExpiry()->activateDueDeputies();
+
         // Pending intents (and, with --full, the whole managed state) pushed
         // to Plesk - including the rule intents recorded above.
         $changed += $context->reconciler()->reconcileAll($full);

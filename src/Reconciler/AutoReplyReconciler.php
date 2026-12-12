@@ -30,7 +30,7 @@ final class AutoReplyReconciler
 
         $applied = 0;
         foreach ($rows as $row) {
-            $applied += (int) $this->reconcileEntry($row);
+            $applied += (int) $this->reconcile((string) $row['email']);
         }
 
         return $applied;
@@ -38,6 +38,11 @@ final class AutoReplyReconciler
 
     /** @return bool true if the entry was applied to Plesk */
     public function reconcile(string $email): bool
+    {
+        return $this->syncLog->withReconcileLock('auto_reply', fn (): bool => $this->reconcileLocked($email));
+    }
+
+    private function reconcileLocked(string $email): bool
     {
         $row = $this->repository->find($email);
         if (null === $row) {
@@ -83,7 +88,7 @@ final class AutoReplyReconciler
                 return false;
             }
 
-            $this->repository->markReconciled($email, DateNormalizer::now());
+            $this->repository->markReconciled($email, DateNormalizer::now(), $row);
             $this->syncLog->resolve($logId, 'ok');
             $this->logger->info(
                 'disabled' === $row['status'] ? 'Disabled auto-reply for {email}' : 'Applied auto-reply for {email}',

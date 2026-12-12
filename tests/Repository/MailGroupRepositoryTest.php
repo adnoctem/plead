@@ -64,6 +64,19 @@ final class MailGroupRepositoryTest extends TestCase
         self::assertSame(['all@company.com', 'group@company.com'], $this->repository->managedLists());
     }
 
+    public function testStaleConfirmationKeepsNewIntentPending(): void
+    {
+        $email = 'user@company.com';
+        $this->repository->upsertActive($email, 'first@company.com');
+        $applied = $this->repository->activeRecipients($email);
+        $this->repository->remove($email, 'first@company.com');
+        $this->repository->upsertActive($email, 'second@company.com');
+
+        $this->repository->markListReconciled($email, $applied);
+        self::assertSame([$email], $this->repository->unreconciledLists());
+        self::assertSame([0, 0], array_map('intval', array_column($this->repository->history($email), 'reconciled')));
+    }
+
     public function testHistoryKeepsRemovedRecords(): void
     {
         $this->repository->upsertActive('group@company.com', 'leaver@company.com');

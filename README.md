@@ -421,8 +421,9 @@ directly, `samAccountName` resolves through the account map or a domain fallback
   is forwarded) and a forwarding to the deputy is configured; without it the usual out-of-office
   template is used and nothing is forwarded. Plesk forwarding keeps a local copy in the mailbox.
 - **Expiry** — Plesk disables the reply itself via `end_date`, but forwarding has no end date, so
-  `watch` removes the deputy forwarding once the absence has ended (and records it in the audit trail).
-- **`action: "cancel"`** — ends an absence immediately (disables the reply, removes the deputy).
+  `watch` activates temporary forwarding when the absence starts and releases it after the end.
+  A pre-existing route to the same deputy stays active.
+- **`action: "cancel"`** — ends an absence immediately and releases its temporary forwarding.
 - **`language`** — one code or an ordered list; `["de", "en"]` renders both languages in one reply.
   The generator should set a matching `subject` (`Automatische Antwort`, `Automatic reply`, or the
   combined `Automatische Antwort / Automatic reply`); `watch.inbox.subject` is only a fallback.

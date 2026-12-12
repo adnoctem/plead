@@ -356,7 +356,7 @@ final class AutoresponderSetCommand extends AbstractMailCommand
             }
 
             $output->writeln(sprintf(
-                '<comment>Auto-reply for %s is scheduled but could not be applied to Plesk yet; mail:autoresponder:watch will retry it.</comment>',
+                '<comment>Auto-reply for %s is scheduled but could not be applied to Plesk yet; plead watch will retry it.</comment>',
                 $email,
             ));
             $context->syncLogRepository()->resolve($logId, 'ok');
@@ -376,15 +376,17 @@ final class AutoresponderSetCommand extends AbstractMailCommand
 
     private function disable(OutputInterface $output, string $email): int
     {
+        return $this->context()->syncLogRepository()->withReconcileLock('auto_reply', fn (): int => $this->disableLocked($output, $email));
+    }
+
+    private function disableLocked(OutputInterface $output, string $email): int
+    {
         $context = $this->context();
 
         // DB first: record the intent. The row is deliberately kept - the
         // status column and sync log form the audit trail - and the entry is
         // flagged dirty so the watcher can retry a failed push.
-        $row = $context->autoReplyRepository()->find($email);
-        if (null !== $row) {
-            $context->autoReplyRepository()->disable($email);
-        }
+        $row = $context->autoReplyRepository()->disable($email);
 
         $logId = $context->syncLogRepository()->logPending('auto_reply', $email, 'disable');
 
@@ -395,7 +397,7 @@ final class AutoresponderSetCommand extends AbstractMailCommand
 
             if (null !== $row) {
                 $output->writeln(sprintf(
-                    '<comment>Could not disable the auto-reply for %s right now; the local entry stays pending and mail:autoresponder:watch will retry it.</comment>',
+                    '<comment>Could not disable the auto-reply for %s right now; the local entry stays pending and plead watch will retry it.</comment>',
                     $email,
                 ));
 
@@ -415,7 +417,7 @@ final class AutoresponderSetCommand extends AbstractMailCommand
         }
 
         if (null !== $row) {
-            $context->autoReplyRepository()->markReconciled($email, DateNormalizer::now());
+            $context->autoReplyRepository()->markReconciled($email, DateNormalizer::now(), $row);
         }
 
         $context->syncLogRepository()->resolve($logId, 'ok');

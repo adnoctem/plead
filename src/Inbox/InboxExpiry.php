@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Inbox;
 
+use App\Reconciler\MailGroupReconciler;
 use App\Repository\AutoReplyRepository;
-use App\Repository\MailGroupRepository;
 use App\Repository\SyncLogRepository;
 use Psr\Log\LoggerInterface;
 
@@ -22,11 +22,30 @@ final class InboxExpiry
 {
     public function __construct(
         private readonly AutoReplyRepository $autoReplies,
-        private readonly MailGroupRepository $forwardings,
+        private readonly MailGroupReconciler $forwardings,
         private readonly SyncLogRepository $syncLog,
         private readonly LoggerInterface $logger,
         private readonly bool $dryRun,
     ) {}
+
+    public function activateDueDeputies(?\DateTimeImmutable $now = null): void
+    {
+        $now ??= new \DateTimeImmutable();
+        foreach ($this->autoReplies->dueDeputies($now) as $candidate) {
+            $email = $candidate['email'];
+            $deputy = $candidate['deputy_email'];
+
+            try {
+                $this->forwardings->adoptForAbsence($email, $deputy);
+                $this->autoReplies->activateDeputy($email, $deputy, $now);
+            } catch (\Throwable $e) {
+                $this->logger->error('Unable to activate deputy for {email}: {error}', [
+                    'email' => $email,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
 
     /** @return int number of expired entries cleaned up */
     public function expire(?\DateTimeImmutable $now = null): int
@@ -44,13 +63,14 @@ final class InboxExpiry
                 'end' => (string) $row['end_date'],
             ]);
 
-            if ('' !== $deputy) {
-                $this->forwardings->remove($email, $deputy);
-            }
-            $this->autoReplies->disable($email);
+            $disabled = $this->autoReplies->disable($email, (string) $row['end_date'], $deputy);
             $this->syncLog->resolve($logId, $this->dryRun ? 'dry-run' : 'ok');
 
-            $this->logger->info('Inbox absence for {email} expired; deputy forwarding {deputy} removed.', [
+            if (null === $disabled) {
+                continue;
+            }
+
+            $this->logger->info('Inbox absence for {email} with deputy {deputy} expired.', [
                 'email' => $email,
                 'deputy' => '' === $deputy ? '(none)' : $deputy,
             ]);

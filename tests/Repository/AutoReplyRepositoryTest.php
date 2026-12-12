@@ -25,6 +25,17 @@ final class AutoReplyRepositoryTest extends TestCase
         $this->repository = new AutoReplyRepository($this->connection, 'fake.local');
     }
 
+    public function testStaleApplyKeepsReplacementPending(): void
+    {
+        $email = 'user@company.com';
+        $this->repository->upsert($email, 'old', '2020-01-01', '2020-01-05');
+        $applied = $this->repository->find($email);
+        self::assertNotNull($applied);
+        $this->repository->upsert($email, 'new', '2020-01-01', '2020-01-05');
+        $this->repository->markReconciled($email, '2020-01-02', $applied);
+        self::assertSame(0, (int) $this->repository->find($email)['reconciled']);
+    }
+
     public function testUpsertInsertsAndResetsReconciledState(): void
     {
         $this->repository->upsert('user@company.com', 'Message', '2026-08-19T08:00:00+02:00', '2026-08-20T08:00:00+02:00');

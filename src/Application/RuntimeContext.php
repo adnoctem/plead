@@ -251,8 +251,6 @@ final class RuntimeContext
         return $this->inboxProcessor = new InboxProcessor(
             $settings,
             $this->autoReplyRepository(),
-            $this->mailGroupRepository(),
-            $this->reconcilerMail(),
             $this->syncLogRepository(),
             $this->gateway(),
             $renderer,
@@ -266,7 +264,7 @@ final class RuntimeContext
     {
         return $this->inboxExpiry ??= new InboxExpiry(
             $this->autoReplyRepository(),
-            $this->mailGroupRepository(),
+            $this->reconcilerMail(),
             $this->syncLogRepository(),
             $this->logger(),
             $this->dryRun,
