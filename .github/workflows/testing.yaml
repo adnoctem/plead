@@ -95,34 +95,19 @@ jobs:
       - name: Run tests
         run: composer run tests
 
-#    dispatch:
-#        runs-on: ubuntu-latest
-#        env:
-#            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-#        needs: [php-cs-fixer, lint, test]
-#        permissions:
-#            contents: write
-#            pull-requests: write
-#        steps:
-#            - name: Dispatch a release workflow run
-#                # release only after every platform in the test matrix succeeded
-#                # ref: https://github.com/actions/runner/issues/1251
-#              if: ${{ github.event_name == 'push' && always() && !contains(join(needs.*.result, ','), 'failure') }}
-#              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
-#              with:
-#                  github-token: "${{ env.GITHUB_TOKEN }}"
-#                  script: |
-#                      const payload = {
-#                        run_id: "${{ github.run_id }}",
-#                        sha: "${{ github.sha }}"
-#                      }
-#
-#                      console.log("Sending event payload", JSON.stringify(payload, null, 2));
-#
-#                      const { owner, repo } = context.repo;
-#                      await github.rest.repos.createDispatchEvent({
-#                        owner,
-#                        repo,
-#                        event_type: 'release',
-#                        client_payload: payload
-#                      });
+  dispatch:
+    needs: [lint, test]
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Dispatch the release workflow
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            await github.rest.repos.createDispatchEvent({
+              ...context.repo,
+              event_type: 'release',
+              client_payload: { run_id: process.env.GITHUB_RUN_ID, sha: context.sha },
+            });

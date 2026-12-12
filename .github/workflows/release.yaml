@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   release:
+    # A newer push can reach the default branch while the tested commit is waiting for CI.
+    if: github.event_name != 'repository_dispatch' || !github.event.client_payload.sha || github.event.client_payload.sha == github.sha
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.D4X4_GITHUB_TOKEN }}
