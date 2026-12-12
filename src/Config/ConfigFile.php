@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Config;
 
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Yaml\Yaml;
 
 final class ConfigFile
@@ -27,25 +28,44 @@ final class ConfigFile
             return [];
         }
 
-        if (str_ends_with(strtolower($file), '.json')) {
-            return json_decode((string) file_get_contents($file), true) ?: [];
+        $contents = file_get_contents($file);
+        if (false === $contents) {
+            throw new \RuntimeException(sprintf('Unable to read config file: %s', $file));
         }
 
-        return Yaml::parse((string) file_get_contents($file)) ?: [];
+        if (str_ends_with(strtolower($file), '.json')) {
+            return json_decode($contents, true, flags: JSON_THROW_ON_ERROR) ?? [];
+        }
+
+        return Yaml::parse($contents) ?: [];
     }
 
     /** @param array<string, mixed> $data */
     public static function write(string $target, array $data): void
     {
-        $directory = dirname($target);
-        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
-            throw new \RuntimeException(sprintf('Unable to create config directory: %s', $directory));
-        }
+        $contents = str_ends_with(strtolower($target), '.json')
+            ? json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n"
+            : Yaml::dump($data, 8, 4);
 
-        if (str_ends_with(strtolower($target), '.json')) {
-            file_put_contents($target, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
-        } else {
-            file_put_contents($target, Yaml::dump($data, 8, 4));
+        $filesystem = new Filesystem();
+        $destination = realpath($target) ?: $target;
+        $directory = dirname($destination);
+        $filesystem->mkdir($directory);
+        $temporary = $filesystem->tempnam($directory, '.plead-');
+
+        try {
+            if (realpath(dirname($temporary)) !== realpath($directory)) {
+                throw new \RuntimeException(sprintf('Unable to create a temporary config file in %s.', $directory));
+            }
+            if (strlen($contents) !== file_put_contents($temporary, $contents)) {
+                throw new \RuntimeException(sprintf('Incomplete write to config file: %s', $target));
+            }
+            if (is_file($destination)) {
+                $filesystem->chmod($temporary, fileperms($destination) & 0o777);
+            }
+            $filesystem->rename($temporary, $destination, true);
+        } finally {
+            $filesystem->remove($temporary);
         }
     }
 

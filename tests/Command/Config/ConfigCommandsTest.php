@@ -54,6 +54,19 @@ final class ConfigCommandsTest extends TestCase
         self::assertStringNotContainsString("\nserver:", $display);
     }
 
+    public function testFailedJsonSerializationPreservesPreviousConfiguration(): void
+    {
+        $path = PathProviderFactory::create()->configHome().'/plead.json';
+        ConfigFile::write($path, ['server' => 'original']);
+
+        try {
+            ConfigFile::write($path, ['server' => "\xFF"]);
+            self::fail('Invalid UTF-8 should fail before replacing the config.');
+        } catch (\JsonException) {
+            self::assertSame(['server' => 'original'], ConfigFile::read($path));
+        }
+    }
+
     public function testGetMasksSecretValues(): void
     {
         $this->tester->run(['command' => 'config:set', 'key' => 'servers.0.host', 'value' => 'mail.company.com']);
