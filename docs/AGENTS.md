@@ -21,7 +21,7 @@ composer build:phar              # build dist/plead.phar (needs Box on PATH, see
 `failOnWarning`/`failOnRisky` are enabled in phpunit.xml.dist — deprecation warnings fail the suite (e.g. `fputcsv()` needs explicit `escape: ''` on PHP 8.5).
 
 **Phar builds (`composer build:phar` → `box compile`, config `box.json`).** Box is NOT a composer dependency:
-it cannot coexist with our symfony/console 8.1 pin (its `fidry/console` caps at symfony ^7). Install it globally
+it cannot coexist with our symfony/console 8.2 pin (its `fidry/console` caps at symfony ^7). Install it globally
 (`composer global require humbug/box`) or fetch the official `box.phar` in CI; the release workflow must do the
 same before building. `git-version` injects the git tag/commit into `src/Application/Version.php`
 (`@git-version@`), and the phar re-execs itself on `watch -d` via `Phar::running()`.
