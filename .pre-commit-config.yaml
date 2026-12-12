@@ -55,11 +55,14 @@ repos:
   - repo: https://github.com/bridgecrewio/checkov.git
     rev: 3.3.13
     hooks:
+      # Checkov 3.3.13 uses the JSON decoder API from before Python 3.15.
       - id: checkov
+        language_version: python3.12
         args:
           - "--config-file"
           - ".github/linters/.checkov.yaml"
       - id: checkov_diff
+        language_version: python3.12
         args:
           - "--config-file"
           - ".github/linters/.checkov.yaml"
