@@ -99,8 +99,11 @@ RUN set -eux; \
 	composer install --no-cache --prefer-dist --no-dev --no-autoloader --no-scripts --no-progress
 
 # copy sources
-COPY --link --chown=${PUID}:${PGID} .. ./
-RUN rm -Rf docker/
+COPY --link --chown=${PUID}:${PGID} bin/ bin/
+COPY --link --chown=${PUID}:${PGID} config/schema.sql config/schema.sql
+COPY --link --chown=${PUID}:${PGID} src/ src/
+COPY --link --chown=${PUID}:${PGID} resources/ resources/
+COPY --link --chown=${PUID}:${PGID} LICENSE LICENSE
 
 # prepare sources
 RUN set -eux; \
