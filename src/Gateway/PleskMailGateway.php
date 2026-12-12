@@ -194,7 +194,7 @@ class PleskMailGateway
      *
      * @return string[] lowercased, sorted addresses
      */
-    public function listAddresses(?string $domainFilter = null): array
+    public function listAddresses(?string $domainFilter = null, bool $requireComplete = false): array
     {
         $domains = $this->listDomains();
         $domainBySite = [];
@@ -207,8 +207,12 @@ class PleskMailGateway
             $siteIds[] = (int) $domain['id'];
         }
 
+        if ($requireComplete && [] === $siteIds) {
+            throw new \RuntimeException(sprintf('Unable to enumerate mail for domain %s.', $domainFilter));
+        }
+
         $addresses = [];
-        foreach ($this->listMailnamesBulk($siteIds) as $row) {
+        foreach ($this->listMailnamesBulk($siteIds, $requireComplete) as $row) {
             $addresses[] = strtolower($row['name'].'@'.$domainBySite[$row['site_id']]);
         }
         sort($addresses);
@@ -372,7 +376,7 @@ class PleskMailGateway
      *
      * @return array<int, array{site_id: int, id: int, name: string, description: string}>
      */
-    public function listMailnamesBulk(array $siteIds): array
+    public function listMailnamesBulk(array $siteIds, bool $requireComplete = false): array
     {
         if ([] === $siteIds) {
             return [];
@@ -384,7 +388,16 @@ class PleskMailGateway
         }
 
         $rows = [];
-        foreach ($this->batchQueries($requests) as $index => $response) {
+        $responses = $this->batchQueries($requests);
+        if ($requireComplete && count($responses) !== count($requests)) {
+            throw new \RuntimeException('Incomplete mail listing from Plesk.');
+        }
+
+        foreach ($responses as $index => $response) {
+            if ($requireComplete && ([] === $response->xpath('//mail/get_info/result/status[text()="ok"]')
+                || [] !== $response->xpath('//result[not(status="ok")] | //status[. != "ok"]'))) {
+                throw new \RuntimeException('Unsuccessful mail listing from Plesk.');
+            }
             $siteId = $siteIds[$index];
             foreach ($this->okResults($response, sprintf('mail get_info for site %d', $siteId)) as $result) {
                 foreach ($result->mailname as $mailname) {

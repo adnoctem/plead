@@ -58,9 +58,12 @@ final class WatchLoop
         while (!$stop->isRequested()) {
             $spinner->start();
 
-            $count = $runPass($full);
-
-            $spinner->finish(sprintf('[%s] %s', date('Y-m-d H:i:s'), $passMessage($count)));
+            try {
+                $message = $passMessage($runPass($full));
+            } catch (\Throwable $e) {
+                $message = 'Pass failed, retrying after the watch interval: '.$e->getMessage();
+            }
+            $spinner->finish(sprintf('[%s] %s', date('Y-m-d H:i:s'), $message));
 
             // PHPStan assumes isRequested() is loop-invariant, but the pcntl
             // signal handler flips it mid-iteration - that is the whole point.

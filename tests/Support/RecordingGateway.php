@@ -599,7 +599,7 @@ final class RecordingGateway extends PleskMailGateway
     }
 
     /** @param int[] $siteIds @return array<int, array{site_id: int, id: int, name: string, description: string}> */
-    public function listMailnamesBulk(array $siteIds): array
+    public function listMailnamesBulk(array $siteIds, bool $requireComplete = false): array
     {
         $rows = [];
         foreach ($siteIds as $siteId) {

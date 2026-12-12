@@ -146,6 +146,19 @@ final class GroupRuleEngineTest extends TestCase
         self::assertSame(['alice@company.com', 'bob@company.com'], $this->repository->activeRecipients('team@company.com'));
     }
 
+    public function testUnavailableDomainPreservesRecipientsAndContinuesNextRule(): void
+    {
+        $this->gateway->domains = [];
+        $this->repository->upsertActive('all@company.com', 'alice@company.com');
+        $count = $this->engine->applyAll([
+            ['address' => 'all@company.com', 'pattern' => '^info@'],
+            ['address' => 'team@company.com', 'recipients' => ['bob@company.com']],
+        ]);
+        self::assertSame(1, $count);
+        self::assertSame(['alice@company.com'], $this->repository->activeRecipients('all@company.com'));
+        self::assertSame(['bob@company.com'], $this->repository->activeRecipients('team@company.com'));
+    }
+
     public function testDryRunStillRecordsIntents(): void
     {
         $this->seedAddresses();

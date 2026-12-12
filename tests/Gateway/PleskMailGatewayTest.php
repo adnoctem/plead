@@ -936,6 +936,16 @@ final class PleskMailGatewayTest extends TestCase
         ], $rows);
     }
 
+    public function testAuthoritativeListingRejectsPartialResults(): void
+    {
+        $this->client->bulkResponses = [
+            '<packet><mail><get_info><result><status>ok</status></result></get_info></mail></packet>',
+            '<packet><mail><get_info><result><status>error</status></result></get_info></mail></packet>',
+        ];
+        $this->expectException(\RuntimeException::class);
+        $this->gateway->listMailnamesBulk([15, 16], requireComplete: true);
+    }
+
     public function testBulkReadsParseAutorespondersAndForwarding(): void
     {
         $this->client->bulkResponses = [

@@ -71,7 +71,14 @@ final class GroupRuleEngine
     {
         $changed = 0;
         foreach (GroupRuleSet::fromConfig($entries) as $rule) {
-            $changed += (int) $this->apply($rule);
+            try {
+                $changed += (int) $this->apply($rule);
+            } catch (\Throwable $e) {
+                $this->logger->error('Group rule for {email} failed: {error}', [
+                    'email' => $rule->email(),
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         return $changed;
@@ -91,7 +98,7 @@ final class GroupRuleEngine
 
         if ($rule->hasPattern()) {
             $derived = array_filter(
-                $this->gateway->listAddresses($rule->domain()),
+                $this->gateway->listAddresses($rule->domain(), requireComplete: true),
                 static fn (string $address): bool => $address !== $rule->email() && $rule->matches($address),
             );
             $recipients = array_merge($derived, $recipients);
