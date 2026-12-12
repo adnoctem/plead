@@ -15,7 +15,7 @@ class PleskMailGateway
     private array $siteIdCache = [];
 
     public function __construct(
-        private readonly Client $client,
+        private readonly Client|PleskXmlClient $client,
         private readonly bool $dryRun,
         private readonly LoggerInterface $logger,
     ) {}

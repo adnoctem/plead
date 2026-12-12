@@ -30,7 +30,7 @@ class PleskRestGateway
         private readonly LoggerInterface $logger,
         ?callable $transport = null,
     ) {
-        $this->transport = $transport ?? fn (string $method, string $url, array $headers, ?string $body): array => $this->curl($method, $url, $headers, $body);
+        $this->transport = $transport ?? PleskHttpTransport::request(...);
     }
 
     /** @return string[] available CLI command ids (GET /cli/commands) */
@@ -146,32 +146,5 @@ class PleskRestGateway
         }
 
         return $data;
-    }
-
-    /**
-     * @param list<string> $headers
-     *
-     * @return array{0: int, 1: string}
-     */
-    private function curl(string $method, string $url, array $headers, ?string $body): array
-    {
-        $curl = curl_init($url);
-        curl_setopt_array($curl, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => false,
-            CURLOPT_CUSTOMREQUEST => $method,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
-            CURLOPT_TIMEOUT => 60,
-        ]);
-        if (null !== $body) {
-            curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
-        }
-        $response = curl_exec($curl);
-        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
-
-        return [$status, is_string($response) ? $response : ''];
     }
 }

@@ -10,6 +10,7 @@ use App\Database\Connection;
 use App\Gateway\PleskEndpoint;
 use App\Gateway\PleskMailGateway;
 use App\Gateway\PleskRestGateway;
+use App\Gateway\PleskXmlClient;
 use App\Inbox\InboxExpiry;
 use App\Inbox\InboxProcessor;
 use App\Inbox\InboxSettings;
@@ -30,7 +31,6 @@ use App\Util\LanguageSelection;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
-use PleskX\Api\Client;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -368,23 +368,23 @@ final class RuntimeContext
         return [$endpoint->host, $endpoint->port, $endpoint->protocol, $secretKey];
     }
 
-    private function pleskClient(): Client
+    private function pleskClient(): PleskXmlClient
     {
         $config = $this->config();
         $endpoint = PleskEndpoint::fromConfig((string) $config['plesk']['host']);
-        $client = new Client($endpoint->host, $endpoint->port, $endpoint->protocol);
-
+        $headers = ['Content-Type: text/xml'];
         if (!empty($config['plesk']['secret_key'])) {
-            $client->setSecretKey($config['plesk']['secret_key']);
+            $headers[] = 'KEY: '.$config['plesk']['secret_key'];
         } elseif (!empty($config['plesk']['login']) && !empty($config['plesk']['password'])) {
-            $client->setCredentials($config['plesk']['login'], $config['plesk']['password']);
+            $headers[] = 'HTTP_AUTH_LOGIN: '.$config['plesk']['login'];
+            $headers[] = 'HTTP_AUTH_PASSWD: '.$config['plesk']['password'];
         } else {
             throw new \RuntimeException(
                 'No Plesk authentication configured. Set plesk.secret_key or plesk.login with plesk.password.',
             );
         }
 
-        return $client;
+        return new PleskXmlClient($endpoint, $headers);
     }
 
     /** @return array<string, string> */

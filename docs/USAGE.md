@@ -44,7 +44,10 @@ user's files winning:
 `plead.yaml` and `plead.json` are both supported (YAML preferred). One
 installation can manage several Plesk servers: `servers` is a list, the first
 entry is the default, and a per-server section keyed by host overrides the
-general `mail` config for that server.
+general `mail` config for that server. HTTPS connections verify the server
+certificate and hostname for both XML and REST. For a private CA, install its
+root in the system trust store or set PHP's `curl.cainfo` to the absolute path
+of a trusted PEM bundle.
 
 ```yaml
 servers:

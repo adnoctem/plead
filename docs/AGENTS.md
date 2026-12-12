@@ -4,7 +4,7 @@ Agent instructions for working in the `plead` repository. This file lives in `do
 
 ## What plead is
 
-A PHP 8.4+ Symfony Console CLI that manages Plesk-hosted mail resources over the Plesk XML-RPC API (HTTPS, port 8443, secret key or admin credentials). Local state (desired state + audit trail) lives in SQLite; the Plesk server holds the live state. All network access goes through `src/Gateway/PleskMailGateway.php` — nothing else may talk to Plesk.
+A PHP 8.4+ Symfony Console CLI that manages Plesk-hosted mail resources over the Plesk XML-RPC API (HTTPS, port 8443, secret key or admin credentials). Local state (desired state + audit trail) lives in SQLite; the Plesk server holds the live state. PleskMailGateway handles XML operations and PleskRestGateway handles REST CLI calls. Both use PleskHttpTransport for verified HTTPS.
 
 ## Developer commands
 
@@ -77,7 +77,7 @@ same before building. `git-version` injects the git tag/commit into `src/Applica
   feeds the HTML templates; a data-file `logo_url` overrides it per campaign. `template.urls.<network>` adds
   MJML social icons (map order), and `template.organization` supplies the footer name.
 - **Template studio.** `src/Template/TemplateStudio.php` renders one template with the same context as `AutoReplyRenderer` and returns both source and HTML; `template:render` is the one-shot CLI, `template:serve` starts a loopback-only `php -S` studio (`src/Template/DevServer/`) whose UI polls `/api/state` for hot reload. The studio is config-backed but never connects to Plesk.
-- **Batching.** The Plesk API has no cross-domain mail listing, so live list commands batch N queries into one HTTP POST via `PleskMailGateway::*Bulk()` + `Client::multiRequest` → `mail:address:list` = 2 round trips, group/autoresponder/export = 3.
+- **Batching.** The Plesk API has no cross-domain mail listing, so live list commands batch N queries into one HTTP POST via `PleskMailGateway::*Bulk()` + `PleskXmlClient::multiRequest` → `mail:address:list` = 2 round trips, group/autoresponder/export = 3.
 
 ## Command structure
 
@@ -103,7 +103,7 @@ Full detail: `docs/NOTES.md`. The short version an agent must not re-learn the h
   toggle the whole site's mail service (site-id only), not one mailbox.
   - NOTE: the published XSD (1.6.9.1) allows `mailbox{enabled,quota}` in `mailnameUpdateType` — server behavior differs on `enabled` only; the server wins (see `docs/NOTES.md`).
 - **Password shape:** `<password><value>…</value><type>plain|crypt</type></password>` inside `update/set`. There is no `set-password` operation.
-- **Not-found semantics:** a read of a non-existent mailname throws `PleskX\Api\Exception: mail does not exist` (the lib's `verifyResponse`). `PleskMailGateway::requestOrNull()` maps that ("does not exist|not found") to `null`; genuine errors rethrow.
+- **Not-found semantics:** a read of a non-existent mailname throws `PleskX\Api\Exception: mail does not exist` (from the single-packet response check). `PleskMailGateway::requestOrNull()` maps that ("does not exist|not found") to `null`; genuine errors rethrow.
 - **`multiRequest` returns plain `\SimpleXMLElement` per op** (NOT `XmlResponse`) — type batch handlers accordingly, and per-op errors do NOT throw (must be checked via `okResults()`).
 - Any new mutation packet must be validated against the live server before shipping (see "Live server workflow" below).
 
