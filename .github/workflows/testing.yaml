@@ -54,7 +54,7 @@ jobs:
     strategy:
       matrix:
         operating-system: ["ubuntu-latest", "macos-latest", "windows-latest"]
-        php-version: ["8.4", "8.5"]
+        php-version: ["8.4", "8.5", "8.6"]
     permissions:
       contents: read
     steps:

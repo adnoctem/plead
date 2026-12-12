@@ -1,7 +1,7 @@
-# syntax=docker/dockerfile:1.4
+# syntax=docker/dockerfile:1.29
 
 # Build arguments
-ARG PHP_VERSION=8.4
+ARG PHP_VERSION=8.6
 
 # pin versions
 FROM php:${PHP_VERSION}-cli-alpine AS base

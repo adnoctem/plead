@@ -26,7 +26,7 @@ variable "REPOSITORY" {
 
 # build for multiple PHP versions - can be a comma-separated list of values like 8.4,8.5 etc.
 variable "PHP_VERSIONS" {
-  default = "8.4,8.5"
+  default = "8.4,8.5,8.6"
 }
 
 # ==== Custom Functions ====
@@ -70,12 +70,21 @@ function "get_registry" {
   result = flatten(split(",", REGISTRIES))
 }
 
-# create the fully qualified tags
+# Each PHP variant has its own tags. The last configured version also owns
+# the unqualified tags (latest and the release version).
+function "variant_tags" {
+  params = [php]
+  result = concat(
+    [for tag in get_tags() : "${tag}-php${php}"],
+    php == get_php_version()[length(get_php_version()) - 1] ? get_tags() : []
+  )
+}
+
 function "tags" {
-  params = []
+  params = [php]
   result = flatten(concat(
-    [for tag in get_tags() : "${REPOSITORY}:${tag}"],
-    [for registry in get_registry() : [for tag in get_tags() : "${registry}/${REPOSITORY}:${tag}"]]
+    [for tag in variant_tags(php) : "${REPOSITORY}:${tag}"],
+    [for registry in get_registry() : [for tag in variant_tags(php) : "${registry}/${REPOSITORY}:${tag}"]]
   ))
 }
 
@@ -105,7 +114,7 @@ target "plead" {
     "linux/386",
     "linux/ppc64le"
   ]
-  tags = tags()
+  tags = tags(php)
   labels = labels(php)
   output = ["type=docker"]
 }

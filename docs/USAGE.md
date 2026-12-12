@@ -20,7 +20,7 @@ tools. Local desired state and the full audit trail live in SQLite; a single
 ## Installation
 
 - **Phar** — download `plead.phar` from the latest release, `chmod +x`, run it.
-- **Docker** — `ghcr.io/adnoctem/plead` (PHP 8.4/8.5 tags); `/data` is the
+- **Docker** — `ghcr.io/adnoctem/plead` (PHP 8.4, 8.5 and 8.6 build variants); `/data` is the
   persistent volume (`PLEAD_DATA_DIR=/data` names the state directory itself).
 - **Source** — `composer install`, then `bin/plead`.
 
