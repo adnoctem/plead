@@ -52,7 +52,7 @@
     "build:image": "docker buildx build -t adnoctem/plead:latest -f docker/Dockerfile .",
     "build:images": "docker buildx bake -f docker/docker-bake.hcl",
     "build:phar": "box compile",
-    "build:checksums": "sha256sum dist/* > dist/CHECKSUMS_SHA256.txt"
+    "build:checksums": "cd dist && find . -maxdepth 1 -type f ! -name CHECKSUMS_SHA256.txt -print0 | sort -z | xargs -0 -r sha256sum > CHECKSUMS_SHA256.txt"
   },
   "config": {
     "allow-plugins": {

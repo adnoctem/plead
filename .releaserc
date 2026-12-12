@@ -31,15 +31,9 @@
             }
         ],
         [
-            "@semantic-release/github",
+            "@semantic-release/exec",
             {
-                "path": "dist/*.zip"
-            },
-            {
-                "path": "dist/*.tar.gz"
-            },
-            {
-                "path": "dist/CHECKSUMS_SHA256.txt"
+                "prepareCmd": "bash scripts/release-create.sh --version '${nextRelease.gitTag}'"
             }
         ],
         [
@@ -55,6 +49,17 @@
                     "CHANGELOG.md",
                     "composer.json",
                     "composer.lock"
+                ]
+            }
+        ],
+        [
+            "@semantic-release/github",
+            {
+                "assets": [
+                    "dist/plead.phar",
+                    "dist/plead.zip",
+                    "dist/plead.tar.gz",
+                    "dist/CHECKSUMS_SHA256.txt"
                 ]
             }
         ]

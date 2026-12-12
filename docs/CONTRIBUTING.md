@@ -20,6 +20,15 @@ php bin/plead list
 PHP 8.4 or newer is required (the local development environment uses PHP 8.5). The `ext-pdo_sqlite` extension is
 required for the local data store.
 
+### Release artifacts
+
+Install the [LIBSH core library](https://github.com/adnoctem/libsh) and export
+`LIBSH_DIR` pointing to the directory containing `lib.sh`. CI uses LIBSH 0.7.0.
+Run `scripts/release-create.sh --check-prerequisites` to check the build tools.
+In a clean checkout, run `scripts/release-create.sh --version vX.Y.Z` to install
+production dependencies and build the versioned phar, distribution archives and
+checksum manifest in `dist/`.
+
 ## 🔧 Development Workflow
 
 ### Running Tests

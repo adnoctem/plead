@@ -39,6 +39,15 @@ jobs:
           php-version: 8.5
           tools: composer:v2, box
 
+      - name: Install libsh
+        env:
+          LIBSH_VERSION: "0.7.0"
+          LIBSH_COMMIT: 1f08d9b070e5d4da1e76bf66061e59b96295dbec # v0.7.0
+          LIBSH_INSTALL_DIR: ${{ runner.temp }}/libsh
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/adnoctem/libsh/${LIBSH_COMMIT}/bin/install" | bash
+          echo "LIBSH_DIR=${LIBSH_INSTALL_DIR}" >> "$GITHUB_ENV"
+
       - name: Semantic Release
         id: semantic-release
         uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
