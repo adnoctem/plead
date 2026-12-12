@@ -67,9 +67,8 @@ class PleskRestGateway
     public function cliCall(string $id, array $params, bool $failOnError = true): array
     {
         if ($this->dryRun) {
-            $this->logger->info('DRY-RUN: would execute CLI command {id} with params {params}', [
+            $this->logger->info('DRY-RUN: would execute CLI command {id}', [
                 'id' => $id,
-                'params' => implode(' ', $params),
             ]);
 
             return ['code' => 0, 'stdout' => '', 'stderr' => ''];
@@ -100,9 +99,8 @@ class PleskRestGateway
             ));
         }
 
-        $this->logger->info('Executed CLI command {id}: {stdout}', [
+        $this->logger->info('Executed CLI command {id}', [
             'id' => $id,
-            'stdout' => trim($result['stdout']),
         ]);
 
         return $result;

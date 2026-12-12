@@ -31,16 +31,14 @@ final class ServerExecCommand extends AbstractPleadCommand
 
         $context = $this->context();
 
-        // Audit first: the intent (command + arguments) is recorded verbatim.
+        // Arbitrary arguments and remote output can contain credentials.
         $logId = $context->syncLogRepository()->logPending('server_cli', $id, 'exec', [
             'id' => $id,
-            'args' => $args,
+            'argument_count' => count($args),
         ]);
 
         try {
             $result = $context->restGateway()->cliCall($id, $args, $failOnError);
-
-            $context->syncLogRepository()->resolve($logId, $context->dryRun() ? 'dry-run' : 'ok');
 
             if ('' !== $result['stdout']) {
                 $output->writeln(rtrim($result['stdout']));
@@ -52,16 +50,19 @@ final class ServerExecCommand extends AbstractPleadCommand
             if (0 !== $result['code']) {
                 $output->writeln(sprintf('<error>Command exited with code %d.</error>', $result['code']));
 
-                return self::FAILURE;
+                $context->syncLogRepository()->resolve($logId, 'error:exit '.$result['code']);
+
+                return $failOnError ? self::FAILURE : $result['code'];
             }
 
+            $context->syncLogRepository()->resolve($logId, $context->dryRun() ? 'dry-run' : 'ok');
             $output->writeln($context->dryRun()
                 ? sprintf('CLI command <info>%s</info> would be executed (dry-run).', $id)
                 : sprintf('CLI command <info>%s</info> executed.', $id));
 
             return self::SUCCESS;
         } catch (\Throwable $e) {
-            $context->syncLogRepository()->resolve($logId, 'error:'.$e->getMessage());
+            $context->syncLogRepository()->resolve($logId, 'error:remote command failed');
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
 
             return self::FAILURE;

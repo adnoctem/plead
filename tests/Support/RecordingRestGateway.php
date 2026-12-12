@@ -20,6 +20,7 @@ final class RecordingRestGateway extends PleskRestGateway
 
     /** @var string[] command ids whose mutations should fail */
     public array $failFor = [];
+    public int $exitCode = 0;
 
     public function __construct(private readonly bool $dryRunMode = false)
     {
@@ -54,6 +55,6 @@ final class RecordingRestGateway extends PleskRestGateway
             throw new \RuntimeException('boom');
         }
 
-        return ['code' => 0, 'stdout' => 'done: '.implode(' ', $params), 'stderr' => ''];
+        return ['code' => $this->exitCode, 'stdout' => 'done: '.implode(' ', $params), 'stderr' => ''];
     }
 }

@@ -45,7 +45,7 @@ final class ExtensionCallCommand extends AbstractPleadCommand
         $logId = $context->syncLogRepository()->logPending('server_extension', $id, 'call', [
             'id' => $id,
             'operation' => $operation,
-            'params' => $params,
+            'parameter_count' => count($params),
         ]);
 
         try {
@@ -58,7 +58,7 @@ final class ExtensionCallCommand extends AbstractPleadCommand
 
             return self::SUCCESS;
         } catch (\Throwable $e) {
-            $context->syncLogRepository()->resolve($logId, 'error:'.$e->getMessage());
+            $context->syncLogRepository()->resolve($logId, 'error:remote command failed');
             $output->writeln(sprintf('<error>%s</error>', $e->getMessage()));
 
             return self::FAILURE;

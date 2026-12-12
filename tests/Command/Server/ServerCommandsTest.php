@@ -500,6 +500,7 @@ final class ServerCommandsTest extends TestCase
         self::assertSame('server_extension', $entries[0]['resource_type']);
         self::assertSame('call', $entries[0]['action']);
         self::assertStringContainsString('"operation":"remove"', (string) $entries[0]['details']);
+        self::assertStringNotContainsString('repo2', (string) $entries[0]['details']);
 
         $tester = $this->tester(new ExtensionCallCommand());
         $tester->execute(['id' => 'git', 'operation' => 'remove', '--param' => ['nocolon']]);
@@ -555,15 +556,18 @@ final class ServerCommandsTest extends TestCase
         self::assertSame('server_cli', $entries[0]['resource_type']);
         self::assertSame('exec', $entries[0]['action']);
         self::assertSame('ok', $entries[0]['result']);
-        self::assertStringContainsString('"args":["--call","sslit","--help"]', (string) $entries[0]['details']);
+        self::assertStringContainsString('"argument_count":3', (string) $entries[0]['details']);
+        self::assertStringNotContainsString('sslit', (string) $entries[0]['details']);
     }
 
     public function testServerExecNoFailOnError(): void
     {
+        $this->restGateway->exitCode = 42;
         $tester = $this->tester(new ServerExecCommand());
         $tester->execute(['id' => 'domain', 'args' => ['--info', 'x.example'], '--no-fail-on-error' => true]);
 
-        self::assertSame(0, $tester->getStatusCode());
+        self::assertSame(42, $tester->getStatusCode());
+        self::assertSame('error:exit 42', $this->context->syncLogRepository()->recent(1)[0]['result']);
         self::assertFalse($this->restGateway->cliCalls[0]['failOnError']);
     }
 
