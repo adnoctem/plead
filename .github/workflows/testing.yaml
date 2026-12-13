@@ -136,8 +136,36 @@ jobs:
       - name: Run tests
         run: composer run tests
 
+  images:
+    name: Build and smoke-test production images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PLATFORMS: linux/amd64
+      REPOSITORY: plead-ci
+      REGISTRIES: ""
+      VERSION: ci-${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and run each PHP variant
+        run: |
+          docker buildx bake -f docker/docker-bake.hcl --load
+          images=$(docker buildx bake -f docker/docker-bake.hcl --print | jq -er '.target[].tags[0]')
+          for image in $images; do
+            docker run --rm --network none "$image" --version | grep -Fx "plead $VERSION"
+            docker run --rm --network none "$image" list --raw | grep -E '^template:render '
+          done
+
   dispatch:
-    needs: [superlint, lint, test]
+    needs: [superlint, lint, test, images]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next')
     runs-on: ubuntu-latest
     permissions:
