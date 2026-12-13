@@ -30,6 +30,36 @@ tools. Local desired state and the full audit trail live in SQLite; a single
 > `mkdir(): Permission denied` or `Data directory is not writable` for
 > `/data`, the mounted volume is still owned by another user.
 
+### Updating a watcher with Docker Compose
+
+Pin the published release tag in your Compose file. This example mounts a configuration directory
+containing `plead.yaml` and keeps the SQLite state and log in a named volume.
+
+```yaml
+services:
+  plead:
+    image: ghcr.io/adnoctem/plead:v0.1.0
+    command: ["watch", "--config=/config/plead.yaml"]
+    restart: unless-stopped
+    volumes:
+      - ./config:/config:ro
+      - plead-data:/data
+
+volumes:
+  plead-data:
+```
+
+To upgrade, change the image tag to the desired published version, then run:
+
+```bash
+docker compose pull plead
+docker compose up -d plead
+docker compose exec plead /app/bin/plead --version
+```
+
+Version tags select PHP 8.6 by default. To pin a PHP variant as well, use a tag such as
+`v0.1.0-php8.5`. Each published variant supports Linux on AMD64 and ARM64.
+
 ## Configuration
 
 Configuration is discovered in most-specific-first order and merged, with the

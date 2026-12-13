@@ -51,7 +51,7 @@ Three ways to run `plead`, all behaving identically:
 - **Standalone phar (any platform, no install)** — download `plead.phar` from the [latest release][github_releases], `chmod +x` it and run `./plead.phar list` (Windows: `php plead.phar`). The phar is self-contained: config, SQLite state and logs live in the usual XDG locations, never inside the archive.
   It needs PHP 8.4.27+ (or 8.5.12+) with `ext-ctype`, `ext-curl`, `ext-dom`, `ext-iconv`, `ext-pdo_sqlite`, `ext-phar`,
   `ext-simplexml`, `ext-xml` and `ext-zlib` (the embedded requirement checker enforces these); `ext-pcntl` is additionally required for `watch -d`. `plead.phar --version` reports the git tag (or commit hash) it was built from.
-- **Docker** — `docker pull ghcr.io/adnoctem/plead` (the default build uses PHP 8.6; Bake also generates `latest-php8.4`, `latest-php8.5` and `latest-php8.6` tags); `PLEAD_DATA_DIR=/data` is the persistent volume. The image runs as UID 1001, so bind-mounted state directories must be writable by that user.
+- **Docker** — pin a release tag in Compose, for example `ghcr.io/adnoctem/plead:v0.1.0`. The default image uses PHP 8.6. Persist state at `/data`, writable by UID 1001. See the [Compose upgrade example](docs/USAGE.md#updating-a-watcher-with-docker-compose).
 - **From source** — `composer install` in a checkout; `bin/plead` runs directly on PHP 8.4.27+ (or 8.5.12+).
 
 > **PHP security floor:** PHP2Shell (CVE-2026-109618 / CVE-2026-109619) is fixed in PHP 8.4.27 and 8.5.12.

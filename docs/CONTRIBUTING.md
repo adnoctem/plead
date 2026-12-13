@@ -240,7 +240,7 @@ in [the build script](../scripts/release-create.sh).
 
 ### Publishing the first release
 
-1. Wait for **Testing** to succeed on the intended `main` commit. It includes Super-Linter, PHP lint and the full PHP test matrix.
+1. Wait for **Testing** to succeed on the intended `main` commit. It includes Super-Linter, PHP lint, the PHP test matrix and container smoke tests.
 2. Set the repository Actions variable `PLEAD_RELEASE_ENABLED` to `true` when ready to publish.
    The organization token referenced in the [Release workflow](../.github/workflows/release.yaml) supplies publishing access.
 3. Run **Release** on `main` with that full commit SHA and the **bootstrap** input selected.
@@ -253,3 +253,15 @@ After bootstrap, successful push checks on `main` and `next` dispatch **Release*
 With publishing enabled, [semantic-release](https://semantic-release.org/) calculates the next version
 from reachable tags and Conventional Commits. The release job skips while `PLEAD_RELEASE_ENABLED` is
 unset or set to `false`. An ordinary dispatch before bootstrap leaves the repository untagged.
+
+### Publishing container images
+
+**Testing** builds the three production PHP variants on AMD64 and runs the CLI in each before release dispatch.
+When a GitHub release is published, **Publish container images** builds its tagged source for Linux AMD64 and
+ARM64 and pushes the images to `ghcr.io/adnoctem/plead`. Publishing uses the repository workflow token and the
+same `PLEAD_RELEASE_ENABLED` switch as **Release**.
+
+For the initial `v0.1.0` backfill, run `gh workflow run images.yaml --ref main -f tag=v0.1.0` once the workflow
+is on `main`. The same command accepts any existing published version. Both `v0.1.0` and `0.1.0` identify the
+version, with optional `-php8.4`, `-php8.5` and `-php8.6` suffixes. Only the release GitHub marks latest also
+gets the `latest` aliases.
