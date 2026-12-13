@@ -21,8 +21,6 @@ jobs:
     # A newer push can reach the default branch while the tested commit is waiting for CI.
     if: github.event_name != 'repository_dispatch' || !github.event.client_payload.sha || github.event.client_payload.sha == github.sha
     runs-on: ubuntu-latest
-    env:
-      GITHUB_TOKEN: ${{ secrets.D4X4_GITHUB_TOKEN }}
     outputs:
       published: ${{ steps.semantic-release.outputs.new_release_published }}
       new_version: ${{ steps.semantic-release.outputs.new_release_version }}
@@ -58,6 +56,8 @@ jobs:
 
       - name: Semantic Release
         id: semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN }}
         working-directory: ${{ runner.temp }}
         run: |
           cp "$GITHUB_WORKSPACE"/.github/release/package*.json .
