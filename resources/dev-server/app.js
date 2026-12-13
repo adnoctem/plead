@@ -9,6 +9,9 @@
     loading: false,
     renderTimer: null,
     renderSeq: 0,
+    customSocial: false,
+    socialDefaults: [],
+    socialNetworks: [],
   };
 
   const controlIds = ["template", "data", "start", "end", "logo"];
@@ -42,8 +45,8 @@
     return query;
   }
 
-  async function getJson(url) {
-    const response = await fetch(url, { cache: "no-store" });
+  async function getJson(url, options = {}) {
+    const response = await fetch(url, { cache: "no-store", ...options });
     if (!response.ok) {
       throw new Error(`Request failed (${response.status})`);
     }
@@ -156,6 +159,51 @@
     }
   }
 
+  const networkNames = {
+    github: "GitHub",
+    linkedin: "LinkedIn",
+    youtube: "YouTube",
+    soundcloud: "SoundCloud",
+    web: "Website",
+    x: "X",
+    xing: "XING",
+  };
+
+  function addSocialRow(name, url) {
+    const row = $("social-row").content.firstElementChild.cloneNode(true);
+    const select = row.querySelector("select");
+    for (const network of state.socialNetworks) {
+      const label =
+        networkNames[network] || network[0].toUpperCase() + network.slice(1);
+      select.add(new Option(label, network));
+    }
+    select.value = name;
+    row.querySelector("input").value = url;
+    row.querySelector("button").addEventListener("click", () => {
+      const next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      (next?.querySelector("select") || $("add-social")).focus();
+      editSocial();
+    });
+    $("social-links").append(row);
+    return select;
+  }
+
+  function editSocial() {
+    state.customSocial = true;
+    $("reset-social").hidden = false;
+    scheduleRender();
+  }
+
+  function showSocialDefaults() {
+    $("social-links").replaceChildren();
+    for (const [name, url] of state.socialDefaults) {
+      addSocialRow(name, url);
+    }
+    state.customSocial = false;
+    $("reset-social").hidden = true;
+  }
+
   function populate(data, first) {
     const templates = (data.templates || []).map((item) => ({
       value: item.path,
@@ -177,6 +225,16 @@
       data.current?.languages ?? data.current?.language ?? [],
       first,
     );
+
+    if (!data.error) {
+      state.socialNetworks = data.socialNetworks;
+      $("add-social").disabled = state.socialNetworks.length === 0;
+      const defaults = Object.entries(data.socialUrls);
+      const changed =
+        JSON.stringify(defaults) !== JSON.stringify(state.socialDefaults);
+      state.socialDefaults = defaults;
+      if (!state.customSocial && (first || changed)) showSocialDefaults();
+    }
 
     if (first) {
       const current = data.current || {};
@@ -239,7 +297,15 @@
     const sequence = ++state.renderSeq;
 
     try {
-      const data = await getJson(`/api/render?${params().toString()}`);
+      const body = params();
+      if (state.customSocial) {
+        const links = Array.from($("social-links").children, (row) => ({
+          name: row.querySelector("select").value,
+          url: row.querySelector("input").value.trim(),
+        })).filter((link) => link.url);
+        body.set("social", JSON.stringify(links));
+      }
+      const data = await getJson("/api/render", { method: "POST", body });
       if (sequence !== state.renderSeq) {
         return;
       }
@@ -353,6 +419,23 @@
 
   $("deputy-enabled").addEventListener("change", () => {
     $("deputy").disabled = !$("deputy-enabled").checked;
+    scheduleRender();
+  });
+
+  $("add-social").addEventListener("click", () => {
+    const used = Array.from(
+      $("social-links").querySelectorAll("select"),
+      (select) => select.value,
+    );
+    const name =
+      state.socialNetworks.find((network) => !used.includes(network)) || "web";
+    addSocialRow(name, "").focus();
+    editSocial();
+  });
+  $("social-links").addEventListener("input", editSocial);
+  $("reset-social").addEventListener("click", () => {
+    showSocialDefaults();
+    $("add-social").focus();
     scheduleRender();
   });
 

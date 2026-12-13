@@ -44,6 +44,6 @@ final class Router
             return;
         }
 
-        new Server($decoded)->handle($_SERVER, $_GET);
+        new Server($decoded)->handle($_SERVER, $_POST + $_GET);
     }
 }

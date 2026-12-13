@@ -130,6 +130,36 @@ aside input:disabled {
   font-size: 13px;
 }
 
+.social-editor {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.social-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 8px;
+  margin-bottom: 12px;
+}
+
+.social-row label {
+  margin: 0;
+}
+
+.social-url {
+  grid-column: 1 / -1;
+}
+
+.social-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .actions {
   display: grid;
   grid-template-columns: 1fr;

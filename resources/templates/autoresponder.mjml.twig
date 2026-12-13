@@ -25,10 +25,10 @@
 {% set social = [] %}
 {% for network, url in urls|default({}) %}
   {% if network != 'logo' and url is not empty %}
-    {% set icon = network in (social_share_networks|default([])) ? network ~ '-noshare' : network %}
-    {% set social = social|merge([{icon: icon, name: network, url: url}]) %}
+    {% set social = social|merge([{name: network, url: url}]) %}
   {% endif %}
 {% endfor %}
+{% set social = social_links ?? social %}
 {% set phones = phonenumber|default('') %}
 {% set emails = email|default('') %}
 {% set departments = department|default('') %}
@@ -154,7 +154,8 @@
         {% if social is not empty %}
         <mj-social mode="horizontal" icon-size="24px" padding="0px" inner-padding="0px 7px" align="center">
           {% for item in social %}
-          <mj-social-element name="{{ item.icon|e('html') }}" href="{{ item.url|e('html') }}" background-color="transparent" alt="{{ (item.name == 'linkedin' ? 'LinkedIn' : item.name|capitalize)|e('html') }}" />
+          {% set icon = item.name in (social_share_networks|default([])) ? item.name ~ '-noshare' : item.name %}
+          <mj-social-element name="{{ icon|e('html') }}" href="{{ item.url|e('html') }}" background-color="transparent" alt="{{ (item.name == 'linkedin' ? 'LinkedIn' : item.name|capitalize)|e('html') }}" />
           {% endfor %}
         </mj-social>
         <mj-spacer height="16px" />

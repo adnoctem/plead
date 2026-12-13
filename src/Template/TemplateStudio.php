@@ -289,6 +289,14 @@ final class TemplateStudio
     }
 
     /** @return array<string, string> */
+    public function previewUrls(?string $dataFile): array
+    {
+        $data = null === $dataFile ? [] : AutoReplyRenderer::loadDataFile($dataFile);
+
+        return is_array($data['urls'] ?? null) ? array_filter($data['urls'], 'is_string') : $this->templateUrls();
+    }
+
+    /** @return array<string, string> */
     private function templateUrls(): array
     {
         $configured = $this->config['template']['urls'] ?? [];

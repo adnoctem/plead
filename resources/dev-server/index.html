@@ -65,6 +65,29 @@
           <input type="url" id="logo" placeholder="optional override" />
         </label>
 
+        <fieldset class="social-editor">
+          <legend>Social links</legend>
+          <div id="social-links"></div>
+          <div class="social-controls">
+            <button type="button" id="add-social" disabled>Add link</button>
+            <button type="button" id="reset-social" hidden>
+              Restore defaults
+            </button>
+          </div>
+          <template id="social-row">
+            <div class="social-row">
+              <label
+                >Link type<select
+                ></select
+              ></label>
+              <button type="button" class="remove-social">Remove</button>
+              <label class="social-url"
+                >URL<input type="url" placeholder="https://…"
+              /></label>
+            </div>
+          </template>
+        </fieldset>
+
         <div class="actions">
           <button id="reload" type="button">Render now</button>
           <button id="open-html" type="button">Open HTML</button>

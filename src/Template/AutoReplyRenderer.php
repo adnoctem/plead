@@ -168,7 +168,7 @@ final class AutoReplyRenderer
         }
 
         if (null !== $dataFile || [] !== $extraData) {
-            $data = null !== $dataFile ? $this->loadDataFile($dataFile) : [];
+            $data = null !== $dataFile ? self::loadDataFile($dataFile) : [];
             // Inline data (e.g. one inbox entry) wins over the baseline data
             // file; the schedule values merged after it stay authoritative.
             $context = array_merge($data, $extraData, $context);
@@ -222,6 +222,35 @@ final class AutoReplyRenderer
             return $this->mjmlConverter->convert($message);
         } catch (\Throwable $e) {
             throw new \RuntimeException(sprintf('Unable to convert the MJML template to HTML: %s', $e->getMessage()), 0, $e);
+        }
+    }
+
+    /**
+     * Load template data from a JSON or YAML file (extension-based with a
+     * content fallback) into a flat variable map.
+     *
+     * @return array<string, mixed>
+     */
+    public static function loadDataFile(string $dataFile): array
+    {
+        if (!is_file($dataFile) || !is_readable($dataFile)) {
+            throw new \RuntimeException(sprintf('Cannot read autoresponder data file: %s', $dataFile));
+        }
+
+        $contents = (string) file_get_contents($dataFile);
+        $extension = strtolower(pathinfo($dataFile, PATHINFO_EXTENSION));
+
+        if ('json' === $extension) {
+            return self::parseJson($contents, $dataFile);
+        }
+        if ('yaml' === $extension || 'yml' === $extension) {
+            return self::parseYaml($contents, $dataFile);
+        }
+
+        try {
+            return self::parseJson($contents, $dataFile);
+        } catch (\Throwable) {
+            return self::parseYaml($contents, $dataFile);
         }
     }
 
@@ -351,37 +380,8 @@ final class AutoReplyRenderer
         return $languages;
     }
 
-    /**
-     * Load template data from a JSON or YAML file (extension-based with a
-     * content fallback) into a flat variable map.
-     *
-     * @return array<string, mixed>
-     */
-    private function loadDataFile(string $dataFile): array
-    {
-        if (!is_file($dataFile) || !is_readable($dataFile)) {
-            throw new \RuntimeException(sprintf('Cannot read autoresponder data file: %s', $dataFile));
-        }
-
-        $contents = (string) file_get_contents($dataFile);
-        $extension = strtolower(pathinfo($dataFile, PATHINFO_EXTENSION));
-
-        if ('json' === $extension) {
-            return $this->parseJson($contents, $dataFile);
-        }
-        if ('yaml' === $extension || 'yml' === $extension) {
-            return $this->parseYaml($contents, $dataFile);
-        }
-
-        try {
-            return $this->parseJson($contents, $dataFile);
-        } catch (\Throwable) {
-            return $this->parseYaml($contents, $dataFile);
-        }
-    }
-
     /** @return array<string, mixed> */
-    private function parseJson(string $contents, string $dataFile): array
+    private static function parseJson(string $contents, string $dataFile): array
     {
         try {
             $data = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
@@ -397,7 +397,7 @@ final class AutoReplyRenderer
     }
 
     /** @return array<string, mixed> */
-    private function parseYaml(string $contents, string $dataFile): array
+    private static function parseYaml(string $contents, string $dataFile): array
     {
         try {
             $data = Yaml::parse($contents);

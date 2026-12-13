@@ -8,6 +8,7 @@ use App\Config\ConfigLoader;
 use App\Config\PathProvider\PathProviderFactory;
 use App\Template\TemplateRenderRequest;
 use App\Template\TemplateStudio;
+use App\Template\TemplateUrls;
 use App\Util\DateNormalizer;
 use App\Util\LanguageSelection;
 
@@ -75,10 +76,13 @@ final class Server
             $studio = $this->studio();
             $request = $this->request($get, $studio);
             $languages = $studio->languagesFor($request);
+            $urls = $studio->previewUrls($request->dataFile);
+            unset($urls['logo']);
             $error = null;
         } catch (\Throwable $e) {
             $studio = $this->studioOrDefault();
             $languages = [];
+            $urls = [];
             $error = $e->getMessage();
             $request = $this->fallbackRequest($studio);
         }
@@ -99,6 +103,8 @@ final class Server
             'templates' => $this->listPaths(array_values(array_unique($templates))),
             'dataFiles' => $this->listPaths(array_values(array_unique($dataFiles))),
             'languages' => $languages,
+            'socialNetworks' => array_merge(TemplateUrls::SHARE_NETWORKS, TemplateUrls::NO_SHARE_NETWORKS),
+            'socialUrls' => (object) $urls,
             'current' => [
                 'template' => $request->templatePath,
                 'data' => $request->dataFile,
@@ -175,6 +181,14 @@ final class Server
 
         $logo = $this->string($get, 'logo', (string) ($this->state['logo_url'] ?? ''));
 
+        $extraData = [];
+        if (array_key_exists('social', $get)) {
+            $links = $this->socialLinks($get['social']);
+            $urls = $studio->previewUrls($dataFile);
+            $extraData['urls'] = array_intersect_key($urls, ['logo' => true]) + array_column($links, 'url', 'name');
+            $extraData['social_links'] = $links;
+        }
+
         return new TemplateRenderRequest(
             $template,
             $dataFile,
@@ -185,7 +199,32 @@ final class Server
             DateNormalizer::normalize('' === $start ? 'today 00:00' : $start),
             DateNormalizer::normalize('' === $end ? '+7 days' : $end),
             $inclusive,
+            $extraData,
         );
+    }
+
+    /** @return list<array{name: string, url: string}> */
+    private function socialLinks(mixed $input): array
+    {
+        $rows = is_string($input) ? json_decode($input) : null;
+        if (!is_array($rows)) {
+            throw new \InvalidArgumentException('Expected a list of social links.');
+        }
+
+        $links = [];
+        foreach ($rows as $index => $row) {
+            $network = $row->name ?? null;
+            if (!is_string($network) || 'logo' === $network || !TemplateUrls::isAllowed($network)) {
+                throw new \InvalidArgumentException(sprintf('Choose a supported network for link %d.', $index + 1));
+            }
+            $url = is_string($row->url ?? null) ? trim($row->url) : '';
+            if (false === filter_var($url, FILTER_VALIDATE_URL) || !in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+                throw new \InvalidArgumentException(sprintf('Enter a full http:// or https:// address for link %d.', $index + 1));
+            }
+            $links[] = ['name' => $network, 'url' => $url];
+        }
+
+        return $links;
     }
 
     private function fallbackRequest(TemplateStudio $studio): TemplateRenderRequest

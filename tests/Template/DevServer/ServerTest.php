@@ -144,6 +144,33 @@ final class ServerTest extends TestCase
         self::assertStringContainsString('---', $data['source']);
     }
 
+    public function testSocialLinkOverridesPreserveOrderAndAllowRepeatedNetworks(): void
+    {
+        file_put_contents($this->dataFile, "urls:\n  logo: https://example.com/logo.png\n  web: https://example.com/default\n");
+        file_put_contents($this->template, "{{ urls.logo }}|{% for link in social_links %}{{ link.name }}={{ link.url }};{% else %}{{ urls.web|default('') }}{% endfor %}");
+        $state = json_decode($this->request('/api/state'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertContains('web', $state['socialNetworks']);
+        self::assertNotContains('logo', $state['socialNetworks']);
+        self::assertSame(['web' => 'https://example.com/default'], $state['socialUrls']);
+
+        $links = '[{"name":"web","url":"https://example.com/one"},{"name":"github","url":"https://github.com/example"},{"name":"web","url":"https://example.com/two"}]';
+        $data = json_decode($this->request('/api/render', ['social' => $links]), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('https://example.com/logo.png|web=https://example.com/one;github=https://github.com/example;web=https://example.com/two;', $data['source']);
+        $empty = json_decode($this->request('/api/render', ['social' => '[]']), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('https://example.com/logo.png|', $empty['source']);
+        $default = json_decode($this->request('/api/render'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('https://example.com/logo.png|https://example.com/default', $default['source']);
+    }
+
+    public function testInvalidSocialLinksReturnAnEditorError(): void
+    {
+        foreach (['{}', '[{"name":"logo","url":"https://example.com"}]', '[{"name":"web","url":"file:///tmp/test"}]'] as $input) {
+            $data = json_decode($this->request('/api/render', ['social' => $input]), true, 512, JSON_THROW_ON_ERROR);
+            self::assertFalse($data['ok']);
+            self::assertNotEmpty($data['error']);
+        }
+    }
+
     public function testUnknownTemplateIsRejected(): void
     {
         $body = $this->request('/api/render', ['template' => '/etc/passwd']);

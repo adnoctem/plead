@@ -588,6 +588,11 @@ plead template:render --inbox --output-dir=var/template-preview
 plead template:serve --inbox --port=8080 --open
 ```
 
+Under **Social links**, choose **Add link**, select a network and enter its full web address.
+Links appear in the footer in row order. You can try several profiles on the same network or
+remove every row to preview a footer without icons. **Restore defaults** reloads the links
+from the selected data file or configuration. Edits apply only to your browser preview.
+
 The browser page provides template/data selectors, language checkboxes (select
 one or several), the deputy toggle, dates, the inclusive flag, an HTML preview,
 the rendered MJML source (with a copy button for the MJML try-it-live editor),
