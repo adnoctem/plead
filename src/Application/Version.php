@@ -7,7 +7,7 @@ namespace App\Application;
 use Phar;
 
 /**
- * Version resolution for source checkouts and the compiled phar.
+ * Version resolution for source checkouts, container images and the compiled phar.
  *
  * Box replaces the '@git-version@' placeholder below with the current git
  * tag (or commit hash) during `box compile` (see box.json). Inside the phar
@@ -25,6 +25,6 @@ final class Version
             return self::PHAR_VERSION;
         }
 
-        return PleadApplication::VERSION;
+        return getenv('PLEAD_IMAGE_VERSION') ?: PleadApplication::VERSION;
     }
 }

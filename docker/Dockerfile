@@ -115,6 +115,9 @@ RUN find /app -type f -exec chmod 644 {} + && \
     chmod +x /app/bin/plead && \
     chown -R ${PUID}:${PGID} /app
 
+ARG PLEAD_VERSION
+ENV PLEAD_IMAGE_VERSION=$PLEAD_VERSION
+
 USER plead:plead
 
 ENTRYPOINT ["/app/bin/plead"]

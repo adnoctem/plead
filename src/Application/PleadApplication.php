@@ -85,7 +85,7 @@ final class PleadApplication extends Application
 
     public function __construct()
     {
-        parent::__construct(self::NAME, self::VERSION);
+        parent::__construct(self::NAME, Version::current());
         $this->setAutoExit(false);
         $this->addCommands([
             new WatchCommand(),
@@ -165,7 +165,7 @@ final class PleadApplication extends Application
 
     public function getLongVersion(): string
     {
-        return sprintf('%s <info>%s</info>', $this->getName(), Version::current());
+        return sprintf('%s <info>%s</info>', $this->getName(), $this->getVersion());
     }
 
     protected function getDefaultInputDefinition(): InputDefinition
