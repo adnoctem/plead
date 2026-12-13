@@ -14,7 +14,10 @@
                         "BREAKING CHANGES",
                         "BREAKING"
                     ]
-                }
+                },
+                "releaseRules": [
+                    { "breaking": true, "release": "minor" }
+                ]
             }
         ],
         [

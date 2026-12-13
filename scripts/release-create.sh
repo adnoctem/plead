@@ -39,6 +39,10 @@ if [[ ${OPTS_VALUES[check_prerequisites]:-} == 1 ]]; then
 	exit 0
 fi
 tag=${OPTS_VALUES[version]:?supply --version with the release tag}
+if [[ ! $tag =~ ^v0\.[1-9][0-9]*\.(0|[1-9][0-9]*)$ ]]; then
+	lib::log::print_error "Expected a 0.x release tag starting at v0.1.0, got: $tag"
+	exit 1
+fi
 lib::log::print_info "Building plead $tag"
 composer install --no-dev --no-interaction --prefer-dist
 
