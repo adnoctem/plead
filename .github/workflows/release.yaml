@@ -2,28 +2,38 @@ name: "Release"
 
 on:
   workflow_dispatch:
-  repository_dispatch:
-    types: [release]
+    inputs:
+      sha:
+        description: Full commit SHA from a successful Testing run on the selected branch
+        type: string
+        required: true
+      # checkov:skip=CKV_GHA_7:The SHA must match tested HEAD and bootstrap selects the fixed v0.1.0 entry point.
+      bootstrap:
+        description: Publish the first release as v0.1.0 from main
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
 concurrency:
-  group: "${{ github.workflow }}@${{ github.ref }}"
+  group: plead-release
+  cancel-in-progress: false
 
 jobs:
   release:
-    # A newer push can reach the default branch while the tested commit is waiting for CI.
-    if: github.event_name != 'repository_dispatch' || !github.event.client_payload.sha || github.event.client_payload.sha == github.sha
+    if: vars.PLEAD_RELEASE_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     outputs:
-      published: ${{ steps.semantic-release.outputs.new_release_published }}
-      new_version: ${{ steps.semantic-release.outputs.new_release_version }}
+      published: ${{ steps.bootstrap.outputs.published || steps.semantic.outputs.new_release_published || 'false' }}
+      new_version: ${{ steps.bootstrap.outputs.version || steps.semantic.outputs.new_release_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -31,7 +41,62 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Select release mode
+        id: mode
+        env:
+          TESTED_SHA: ${{ inputs.sha }}
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: |
+          if [[ "$TESTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::The tested SHA differs from the selected branch head."
+            exit 1
+          fi
+
+          tags=$(git tag --list 'v[0-9]*')
+          if [[ "$BOOTSTRAP" == true ]]; then
+            if [[ "$GITHUB_REF_NAME" != main || -n "$tags" ]]; then
+              echo "::error::Bootstrap requires main and no existing version tags."
+              exit 1
+            fi
+          elif [[ -z "$tags" ]]; then
+            echo "Awaiting the manual v0.1.0 bootstrap." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif ! git merge-base --is-ancestor v0.1.0 HEAD; then
+            echo "::error::The selected branch must contain the v0.1.0 bootstrap tag."
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the tested commit
+        if: steps.mode.outputs.publish == 'true'
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: |
+          if [[ "$BOOTSTRAP" != true ]]; then
+            draft=$(gh release view v0.1.0 --json isDraft --jq .isDraft)
+            if [[ "$draft" != false ]]; then
+              echo "::error::Finish publishing the v0.1.0 bootstrap release first."
+              exit 1
+            fi
+          fi
+          run_id=$(gh run list --workflow testing.yaml --event push --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo "::error::No push Testing run found for this branch and SHA."
+            exit 1
+          fi
+          # The Testing run can still be finishing its dispatch job.
+          gh run watch "$run_id" --exit-status --compact
+          head_sha=$(gh api "repos/{owner}/{repo}/branches/$GITHUB_REF_NAME" --jq .commit.sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::The branch advanced since testing."
+            exit 1
+          fi
+
       - name: "Install PHP with extensions"
+        if: steps.mode.outputs.publish == 'true'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           coverage: none
@@ -40,6 +105,7 @@ jobs:
           tools: composer:v2, box
 
       - name: Install libsh
+        if: steps.mode.outputs.publish == 'true'
         env:
           LIBSH_VERSION: "0.7.0"
           LIBSH_COMMIT: 1f08d9b070e5d4da1e76bf66061e59b96295dbec # v0.7.0
@@ -48,26 +114,31 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/adnoctem/libsh/${LIBSH_COMMIT}/bin/install" | bash
           echo "LIBSH_DIR=${LIBSH_INSTALL_DIR}" >> "$GITHUB_ENV"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "26.15.0"
-          package-manager-cache: false
+      - name: Build the bootstrap artifacts
+        if: steps.mode.outputs.publish == 'true' && inputs.bootstrap
+        run: scripts/release-create.sh --version v0.1.0
+
+      - name: Publish v0.1.0
+        id: bootstrap
+        if: steps.mode.outputs.publish == 'true' && inputs.bootstrap
+        env:
+          GH_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN }}
+        run: |
+          gh release create v0.1.0 --target "$GITHUB_SHA" --title v0.1.0 --generate-notes \
+            dist/plead.phar dist/plead.zip dist/plead.tar.gz dist/CHECKSUMS_SHA256.txt
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "version=0.1.0" >> "$GITHUB_OUTPUT"
 
       - name: Semantic Release
-        id: semantic-release
+        id: semantic
+        if: steps.mode.outputs.publish == 'true' && !inputs.bootstrap
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN }}
-        working-directory: ${{ runner.temp }}
-        run: |
-          cp "$GITHUB_WORKSPACE"/.github/release/package*.json .
-          npm ci --ignore-scripts --no-audit --no-fund
-          node --input-type=module <<'JS'
-          import { appendFileSync } from 'node:fs';
-          import semanticRelease from 'semantic-release';
-
-          process.chdir(process.env.GITHUB_WORKSPACE);
-          const result = await semanticRelease();
-          appendFileSync(process.env.GITHUB_OUTPUT,
-            `new_release_published=${Boolean(result)}\nnew_release_version=${result?.nextRelease?.version ?? ''}\n`);
-          JS
+        with:
+          semantic_version: 25.0.9
+          extra_plugins: |
+            @semantic-release/changelog@7.0.0
+            @semantic-release/exec@7.1.0
+            @semantic-release/git@11.0.1
+            conventional-changelog-conventionalcommits@8.0.0

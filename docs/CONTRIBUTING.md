@@ -25,7 +25,7 @@ required for the local data store.
 Install the [LIBSH core library](https://github.com/adnoctem/libsh) and export
 `LIBSH_DIR` pointing to the directory containing `lib.sh`. CI uses LIBSH 0.7.0.
 Run `scripts/release-create.sh --check-prerequisites` to check the build tools.
-In a clean checkout, run `scripts/release-create.sh --version vX.Y.Z` to install
+In a clean checkout, run `scripts/release-create.sh --version v0.1.0` to install
 production dependencies and build the versioned phar, distribution archives and
 checksum manifest in `dist/`.
 
@@ -232,9 +232,24 @@ repository in separate PRs.
 
 ### Versioning
 
-Releases are managed by [semantic-release](https://semantic-release.org/) using the
-[Conventional Commits](https://www.conventionalcommits.org/) preset (see [`.releaserc`](../.releaserc)); versions are
-derived from commit messages on the `main` (and `next`) branches. No manual version bumps are required.
+During 0.x development, `fix` commits produce patch releases. Features and breaking changes produce
+minor releases. Use a `BREAKING CHANGE:` footer to document migration instructions. For example, after
+`v0.1.0` a fix produces `v0.1.1` and a breaking change produces `v0.2.0`. Moving to 1.x requires
+updating both the breaking-change rule in [the release configuration](../.releaserc) and the tag check
+in [the build script](../scripts/release-create.sh).
 
-Breaking changes must be marked with a `BREAKING CHANGE:` footer in the commit message, which triggers a MAJOR release.
-New features trigger a MINOR release, and fixes or documentation changes trigger a PATCH release.
+### Publishing the first release
+
+1. Wait for **Testing** to succeed on the intended `main` commit. It includes Super-Linter, PHP lint and the full PHP test matrix.
+2. Set the repository Actions variable `PLEAD_RELEASE_ENABLED` to `true` when ready to publish.
+   The organization token referenced in the [Release workflow](../.github/workflows/release.yaml) supplies publishing access.
+3. Run **Release** on `main` with that full commit SHA and the **bootstrap** input selected.
+   From the CLI, use `gh workflow run release.yaml --ref main -f sha=<tested-sha> -f bootstrap=true`
+   with the tested SHA substituted. Bootstrap requires an empty version-tag history. It builds and
+   verifies the PHAR, ZIP, tarball and checksums, then publishes them on the `v0.1.0` GitHub release.
+   If publication was interrupted, inspect the existing release, tag and assets before retrying.
+
+After bootstrap, successful push checks on `main` and `next` dispatch **Release** with the tested SHA.
+With publishing enabled, [semantic-release](https://semantic-release.org/) calculates the next version
+from reachable tags and Conventional Commits. The release job skips while `PLEAD_RELEASE_ENABLED` is
+unset or set to `false`. An ordinary dispatch before bootstrap leaves the repository untagged.
