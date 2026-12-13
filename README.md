@@ -13,7 +13,7 @@
 
 [![License](https://img.shields.io/github/license/adnoctem/plead?label=License)][license]
 [![Language](https://img.shields.io/github/languages/top/adnoctem/plead?label=PHP)][php]
-[![Linting](https://github.com/adnoctem/plead/actions/workflows/superlint.yaml/badge.svg)][ci_linting_workflow]
+[![Testing](https://github.com/adnoctem/plead/actions/workflows/testing.yaml/badge.svg)][ci_testing_workflow]
 [![GitHub Release](https://img.shields.io/github/v/release/adnoctem/plead?label=Release)][github_releases]
 [![GitHub Activity](https://img.shields.io/github/commit-activity/m/adnoctem/plead?label=Commits)][github_commits]
 [![Semantic Release](https://img.shields.io/badge/Semantic_Release-enabled-brightgreen?logo=semanticrelease&logoColor=E5E4E7)][semantic_release]
@@ -478,13 +478,13 @@ _Licensed under the [MIT][license] license._
 [contributing]: docs/CONTRIBUTING.md
 [authors]: .github/AUTHORS
 [owners]: .github/CODEOWNERS
-[ci_linting_workflow]: https://github.com/adnoctem/plead/actions/workflows/superlint.yaml
 
 <!-- General links -->
 
 [org]: https://github.com/adnoctem
 [php]: https://www.php.net/
 [gh_pr_fork_docs]: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork
+[ci_testing_workflow]: https://github.com/adnoctem/plead/actions/workflows/testing.yaml
 [github_releases]: https://github.com/adnoctem/plead/releases
 [github_commits]: https://github.com/adnoctem/plead/commits/main/
 
