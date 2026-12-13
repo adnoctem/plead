@@ -498,9 +498,8 @@ one-item value produces the usual single-language reply; a list produces one
 block per language in that order (the first language is the primary). The
 shipped templates iterate `render_languages`, while `language` remains the
 first selected language for custom templates. `--language=de,en` is the CLI
-shorthand. The shared CTA row keeps two buttons and joins their labels
-(`Anrufen / Call us`), so a bilingual message never duplicates the buttons; its
-phone/email links use the primary (first) language's contact values.
+shorthand. The card has one shared action per available contact method. Each button shows the
+selected languages on separate lines and links to the first language's contact value.
 
 For inbox entries the generator owns the subject. Recommended defaults:
 `Automatische Antwort` for German, `Automatic reply` for English, and

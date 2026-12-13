@@ -664,6 +664,7 @@ final class AutoresponderCommandsTest extends TestCase
         $tester->execute([
             'email' => 'user@company.com',
             '--template' => 'resources/templates/autoresponder.mjml.twig',
+            '--data-file' => dirname(__DIR__, 4).'/resources/templates/data/autoresponder.yaml',
             '--start-date' => '2099-01-01T08:00:00+02:00',
             '--end-date' => '2099-01-05T08:00:00+02:00',
             '--preview' => true,
@@ -673,17 +674,13 @@ final class AutoresponderCommandsTest extends TestCase
         $display = $tester->getDisplay();
         // The MJML pipeline converts the rendered markup to HTML.
         self::assertStringContainsString('<!doctype html>', $display);
-        self::assertStringContainsString('<mjml background-color="#0B0B0F">', $display);
-        self::assertStringContainsString('mj-body background-color="#0B0B0F" width="650px"', $display);
-        self::assertStringContainsString('.aa-btn:hover a { background: #FFA31A !important; }', $display);
-        // Responsive: mobile media query shrinks gaps and tightens the card.
-        self::assertStringContainsString('@media only screen and (max-width:650px)', $display);
-        self::assertStringContainsString('.aa-gap td, .aa-gap div { height: 56px !important; line-height: 56px !important; }', $display);
-        self::assertStringContainsString('<mj-spacer css-class="aa-gap" height="196px"></mj-spacer>', $display);
-        // Single language per view (German default), buttons side by side.
+        self::assertStringContainsString('<mjml lang="de">', $display);
+        self::assertStringContainsString('<mj-wrapper css-class="message-card"', $display);
+        self::assertStringContainsString('<mj-breakpoint width="480px"', $display);
+        self::assertStringNotContainsString('<mj-divider', $display);
         self::assertStringContainsString('Sehr geehrter Kunde / Geschäftspartner,', $display);
         self::assertStringNotContainsString('Dear Customer', $display);
-        self::assertSame(2, substr_count($display, '<mj-column width="42%"'));
+        self::assertSame(2, substr_count($display, '<mj-column width="50%"'));
         // Values are clickable in the sentence and mirrored by the buttons.
         self::assertSame(2, substr_count($display, 'href="tel:'));
         self::assertSame(2, substr_count($display, 'href="mailto:'));
@@ -692,8 +689,8 @@ final class AutoresponderCommandsTest extends TestCase
         // Footer with the default organization; social links are configured
         // through template.urls.
         self::assertStringContainsString('Ad Noctem Collective', $display);
-        // Bold dates inside the period sentence (spans, not nested mj-text).
-        self::assertStringContainsString('<span style="font-weight:600">01.01.2099</span>', $display);
+        // Emphasized dates remain inline in the period sentence.
+        self::assertStringContainsString('<strong style="white-space:nowrap;color:#FFFFFF;font-weight:600;">01.01.2099</strong>', $display);
         self::assertStringNotContainsString('<mj-text style="font-weight:600">', $display);
     }
 
@@ -703,6 +700,7 @@ final class AutoresponderCommandsTest extends TestCase
         $tester->execute([
             'email' => 'user@company.com',
             '--template' => 'resources/templates/autoresponder.mjml.twig',
+            '--data-file' => dirname(__DIR__, 4).'/resources/templates/data/autoresponder.yaml',
             '--end-date' => '2099-01-05T08:00:00+02:00',
             '--language' => 'en',
             '--preview' => true,
@@ -722,6 +720,7 @@ final class AutoresponderCommandsTest extends TestCase
         $tester->execute([
             'email' => 'user@company.com',
             '--template' => 'resources/templates/autoresponder.mjml.twig',
+            '--data-file' => dirname(__DIR__, 4).'/resources/templates/data/autoresponder.yaml',
             '--end-date' => '2099-01-05T08:00:00+02:00',
             '--language' => 'de,en',
             '--preview' => true,
@@ -731,10 +730,11 @@ final class AutoresponderCommandsTest extends TestCase
         $display = $tester->getDisplay();
         self::assertStringContainsString('Sehr geehrter Kunde / Geschäftspartner,', $display);
         self::assertStringContainsString('Dear Customer / Business Partner,', $display);
-        self::assertSame(1, substr_count($display, 'Anrufen / Call us'));
-        self::assertSame(1, substr_count($display, 'E-Mail schreiben / Send an email'));
-        self::assertStringNotContainsString('>Anrufen<', $display);
-        self::assertStringNotContainsString('>Call us<', $display);
+        self::assertSame(1, substr_count($display, '<mj-divider'));
+        self::assertSame(2, substr_count($display, '<mj-button href='));
+        self::assertStringContainsString('href="tel:+49123456789"><span lang="de">Anrufen</span><br /><span lang="en">Call us</span>', $display);
+        self::assertStringContainsString('href="mailto:buchhaltung@example.com"><span lang="de">E-Mail schreiben</span><br /><span lang="en">Send an email</span>', $display);
+        self::assertStringContainsString('href="mailto:invoices@example.com"', $display);
     }
 
     public function testUnknownLanguageInListFails(): void

@@ -368,12 +368,9 @@ present, and `forwarded_to` with `%deputy%` when the absence carries one. Templa
 rendering pipeline (via the `mjml` CLI binary — install it with `npm install -g mjml` or set `MJML_BINARY_PATH`;
 the container image ships it), so the message stored on Plesk is ready to send. Both templates render
 **one or more languages per invocation** (`--language=de,en`, `template.language` or a per-entry `language`;
-default: the first catalog language). A bilingual HTML message keeps one CTA row: the button labels are joined
-(`Anrufen / Call us`, `E-Mail schreiben / Send an email`) instead of duplicating the buttons. In the HTML template
-the phone number and email inside the text are clickable `tel:`/`mailto:` links and the action buttons sit side by side below the card.
-The email is fully responsive: below 650px viewport width MJML stacks the columns, the 196px page gaps shrink
-to 56px and the card tightens its padding. Note that the mjml.io try-it-live pane is desktop-width only — to
-preview the mobile layout, shrink your browser window below 650px.
+default: the first catalog language). A bilingual HTML message shows both language blocks in one card. The shared phone and email
+buttons use the first language’s contact details, with one label per language on its own line. Contact details
+in each paragraph link to that language’s phone number and email. Below 480px the buttons stack vertically.
 **Branding.** `template.urls.logo` sets the logo, `template.urls.<network>` adds a social icon to the footer row
 (map order), and `template.organization` sets the footer name. Supported networks are `facebook`, `twitter`, `x`,
 `google`, `pinterest`, `linkedin`, `tumblr` and `xing` (share-capable; the template keeps the configured URL via

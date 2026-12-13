@@ -1,127 +1,166 @@
-{# Single absence/forwarding MJML template. When a deputy is present the body
-   uses 'forwarded_to'; otherwise it uses 'absence'. Renders MJML markup for
-   one or more languages - convert it with spatie/mjml (or mjml.io) before
-   handing it to Plesk.
-   'render_languages' is the ordered selection (--language / template.language /
-   a per-entry language / the first catalog language); one card is emitted per
-   language, separated by a divider, and the shared CTA row labels every
-   selected language (e.g. "Anrufen / Call us"). 'language' is kept as the
-   first selected language for custom templates.
-   Sentences come from resources/translations/autoresponder.{locale}.yaml,
-   per-language data values resolve as key[lang] ?? key.de ?? key, the logo
-   comes from template.urls.logo (overridable per campaign via a data-file
-   logo_url), the footer name from template.organization, and the social icons
-   from template.urls.* in map order. A scalar data.department is mapped
-   through template.departments before rendering. #}
-{% set render_langs = render_languages|default((language is defined and language) ? [language] : languages|default([])|slice(0, 1)) %}
-{% set primary_lang = render_langs is not empty ? render_langs|first : null %}
-{% set phone = primary_lang is not null ? (phonenumber[primary_lang] ?? phonenumber.de ?? phonenumber) : (phonenumber.de ?? phonenumber) %}
-{% set email = primary_lang is not null ? (email[primary_lang] ?? email.de ?? email) : (email.de ?? email) %}
-{% set phone_labels = [] %}
-{% set email_labels = [] %}
-{% for lang in render_langs %}
-    {% set phone_labels = phone_labels|merge(['phone_button'|trans({}, 'autoresponder', lang)]) %}
-    {% set email_labels = email_labels|merge(['email_button'|trans({}, 'autoresponder', lang)]) %}
-{% endfor %}
+{# plead · Ambient. Render with Twig before compiling with MJML.
+   The first selected locale supplies the shared contact actions. Localized
+   message links use the full input maps. A deputy changes the message only. #}
+{% macro mail(address) -%}
+  {%- if address is not empty -%}
+    <a href="mailto:{{ address|e('html') }}" style="color:#F39200;text-decoration:none;">{{ address|e('html') }}</a>
+  {%- endif -%}
+{%- endmacro %}
+{% macro labels(key, locales) -%}
+  {%- for locale in locales -%}
+    <span lang="{{ locale|replace({'_':'-'})|e('html') }}">{{ key|trans({}, 'autoresponder', locale)|e('html') }}</span>{% if not loop.last %}<br />{% endif %}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% set render_langs = render_languages|default(language|default(null) ? [language] : languages|default([])|slice(0, 1))|default(['de']) %}
+{% set primary_lang = render_langs|first %}
+{% set primary_fmt = 'date_format'|trans({}, 'autoresponder', primary_lang) %}
+{% set sender = (firstname|default('') ~ ' ' ~ surname|default(''))|trim %}
+{% set deputy = deputyEmail|default('')|trim %}
+{% set body_key = deputy is not empty ? 'forwarded_to' : 'absence' %}
+{% set period_key = inclusive|default(false) ? 'period_inclusive' : 'period_until' %}
+{% set company = organization|default('Ad Noctem Collective') %}
+{% set custom_logo = logo_url|default(urls.logo|default('')) %}
+{% set logo = custom_logo|default('https://github.com/adnoctem/artwork/blob/38866111fd02fab46ce80117372240815d7dbf27/projects/plead/white/plead-icon-white.png?raw=true') %}
 {% set social = [] %}
 {% for network, url in urls|default({}) %}
-    {% if network != 'logo' and url is not empty %}
-        {% set social = social|merge([{name: network, url: url}]) %}
-    {% endif %}
+  {% if network != 'logo' and url is not empty %}
+    {% set icon = network in (social_share_networks|default([])) ? network ~ '-noshare' : network %}
+    {% set social = social|merge([{icon: icon, name: network, url: url}]) %}
+  {% endif %}
 {% endfor %}
-<mjml background-color="#0B0B0F">
-    <mj-head>
-        <mj-font name="Source Sans 3" href="https://fonts.googleapis.com/css?family=Source+Sans+3"></mj-font>
-        <mj-attributes>
-            <mj-all font-family="'Source Sans 3', Helvetica, Arial, sans-serif" color="#F5F5F5"></mj-all>
-            <mj-text font-weight="400" font-size="18px" line-height="28px" align="center" padding="0px"></mj-text>
-        </mj-attributes>
-        <mj-style>
-            .aa-card { background-color: #1A1A1F; border-radius: 24px; box-shadow: 0 0 65px rgba(243, 146, 0, 0.55); }
-            .aa-btn td { border-radius: 14px !important; box-shadow: 0 0 40px rgba(243, 146, 0, 0.5); }
-            .aa-btn a { color: #0B0B0F !important; }
-            .aa-btn:hover td { background: #FFA31A !important; }
-            .aa-btn:hover a { background: #FFA31A !important; }
+{% set phones = phonenumber|default('') %}
+{% set emails = email|default('') %}
+{% set departments = department|default('') %}
+{% set primary_phone = '' %}
+{% set primary_email = '' %}
+{% set phone_cleanup = {' ': '', '(': '', ')': '', '-': '', '/': '', ' ': ''} %}
+{% set period = startDate|date(primary_fmt) ~ '–' ~ endDate|date(primary_fmt) %}
+{% set summary = sender is empty ? period : sender ~ ' · ' ~ period %}
+<mjml lang="{{ primary_lang|replace({'_':'-'})|e('html') }}">
+  <mj-head>
+    <mj-title>{{ summary|e('html') }}</mj-title>
+    <mj-preview>{{ summary|e('html') }}</mj-preview>
+    <mj-font name="Source Sans 3" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&amp;display=swap" />
+    <mj-breakpoint width="480px" />
+    <mj-attributes>
+      <mj-all font-family="'Source Sans 3', Helvetica, Arial, sans-serif" />
+      <mj-text color="#E6E6EB" font-size="17px" line-height="27px" align="left" padding="0px" />
+      <mj-class name="copy" padding="0px 36px" css-class="message-copy" />
+      <mj-button background-color="#F39200" color="#0B0B0F" font-size="16px" font-weight="600" line-height="22px" border-radius="10px" inner-padding="14px 12px" width="100%" padding="0px" />
+    </mj-attributes>
+    <mj-style inline="inline">
+      .actions a { display: block !important; }
+      .message-card > table > tbody > tr > td {
+        background-image: linear-gradient(180deg, #30251B 0px, #19191E 140px);
+      }
+      .language-rule p {
+        border-image: linear-gradient(90deg, #302822 0%, #A86824 50%, #302822 100%) 1;
+      }
+    </mj-style>
+    <mj-style>
+      a { text-decoration: none; }
+      .email-shell { padding: 0px 16px; }
+      .message-copy a { overflow-wrap: anywhere; }
+      .actions a {
+        background-image: linear-gradient(180deg, #FFA31A 0%, #F39200 100%) !important;
+      }
+      .actions a:hover {
+        background-color: #FFA31A !important;
+        background-image: linear-gradient(180deg, #FFB240, #FFA31A) !important;
+      }
+      @media only screen and (max-width:479px) {
+        .message-copy { padding-left:22px !important; padding-right:22px !important; }
+        .language-rule { padding-left:22px !important; padding-right:22px !important; }
+        .actions > table > tbody > tr > td { padding-left:16px !important; padding-right:16px !important; }
+      }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#0B0B0F" width="618px" css-class="email-shell">
+    <mj-section padding="32px 16px 56px">
+      <mj-column padding="0px">
+        <mj-image src="{{ logo|e('html') }}" alt="{{ (custom_logo ? company : 'plead')|e('html') }}" width="{{ custom_logo ? '300px' : '120px' }}" padding="0px" />
+      </mj-column>
+    </mj-section>
 
-            /* Mobile: shrink the page gaps and tighten the card so the
-               desktop "stretched" look stays usable on small screens. */
-            @media only screen and (max-width:650px) {
-                .aa-gap td, .aa-gap div { height: 56px !important; line-height: 56px !important; }
-                .aa-card { padding: 20px 16px !important; border-radius: 16px !important; }
-            }
-        </mj-style>
-    </mj-head>
-    <mj-body background-color="#0B0B0F" width="650px">
-        <mj-section background-color="transparent" padding="24px 0px 0px 0px">
-            <mj-column>
-                <mj-image padding="0px" width="120px" src="{{ logo_url ?? 'https://github.com/adnoctem/artwork/blob/38866111fd02fab46ce80117372240815d7dbf27/projects/plead/white/plead-icon-white.png?raw=true' }}" alt="plead"></mj-image>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="transparent" padding="0px">
-            <mj-column>
-                <mj-spacer css-class="aa-gap" height="196px"></mj-spacer>
-            </mj-column>
-        </mj-section>
-        {% for lang in render_langs %}
+    <mj-wrapper css-class="message-card" background-color="#19191E" border="1px solid #503922" border-radius="22px" padding="34px 0px 26px">
+      {% for lang in render_langs %}
+        {% set tag = lang|replace({'_':'-'}) %}
         {% set fmt = 'date_format'|trans({}, 'autoresponder', lang) %}
-        {% set vars = {
-            '%start%': '<span style="font-weight:600">' ~ startDate|date(fmt) ~ '</span>',
-            '%end%': '<span style="font-weight:600">' ~ endDate|date(fmt) ~ '</span>',
-            '%phone%': '<a href="tel:' ~ (phonenumber[lang] ?? phonenumber.de ?? phonenumber) ~ '" style="text-decoration:none;color:#F39200">' ~ (phonenumber[lang] ?? phonenumber.de ?? phonenumber) ~ '</a>',
-            '%department%': department[lang] ?? department.de ?? department,
-            '%email%': '<a href="mailto:' ~ (email[lang] ?? email.de ?? email) ~ '" style="text-decoration:none;color:#F39200">' ~ (email[lang] ?? email.de ?? email) ~ '</a>',
-            '%deputy%': '<a href="mailto:' ~ (deputyEmail ?? '') ~ '" style="text-decoration:none;color:#F39200">' ~ (deputyEmail ?? '') ~ '</a>',
-            '%firstname%': firstname,
-            '%surname%': surname,
-        } %}
-        <mj-section background-color="transparent" padding="16px 0px 16px 0px">
-            <mj-column css-class="aa-card" padding="30px 40px" vertical-align="top">
-                <mj-text font-size="20px" font-weight="600">{{ 'greeting'|trans(vars, 'autoresponder', lang) }}</mj-text>
-                <mj-spacer height="24px"></mj-spacer>
-                <mj-text>{% if inclusive -%}{{ 'period_inclusive'|trans(vars, 'autoresponder', lang) }}{%- else -%}{{ 'period_until'|trans(vars, 'autoresponder', lang) }}{%- endif %}</mj-text>
-                <mj-spacer height="24px"></mj-spacer>
-                <mj-text>{% if deputyEmail is defined and deputyEmail -%}{{ 'forwarded_to'|trans(vars, 'autoresponder', lang) }}{%- else -%}{{ 'absence'|trans(vars, 'autoresponder', lang) }}{%- endif %}</mj-text>
-                <mj-spacer height="24px"></mj-spacer>
-                <mj-text>{{ 'regards'|trans(vars, 'autoresponder', lang) }}</mj-text>
-                <mj-text font-weight="600">{{ firstname }} {{ surname }}</mj-text>
-            </mj-column>
-        </mj-section>
-        {% if not loop.last %}
-        <mj-section background-color="transparent" padding="0px">
-            <mj-column>
-                <mj-divider border-width="1px" border-color="#2B2F3D" width="60%" padding="8px 0px"></mj-divider>
-            </mj-column>
-        </mj-section>
+        {% set phone = (phones is iterable ? (phones[lang] ?? phones.de ?? '') : phones)|trim %}
+        {% set address = (emails is iterable ? (emails[lang] ?? emails.de ?? '') : emails)|trim %}
+        {% set team = departments is iterable ? (departments[lang] ?? departments.de ?? '') : departments %}
+        {% set dial = phone|replace(phone_cleanup) %}
+        {% if loop.first %}
+          {% set primary_phone = dial %}
+          {% set primary_email = address %}
         {% endif %}
-        {% endfor %}
-        <mj-section background-color="transparent" padding="8px 0px 16px 0px">
-            <mj-column width="42%" vertical-align="middle">
-                <mj-button href="tel:{{ phone }}" padding="0px" border-radius="14px" background-color="#F39200" font-size="18px" font-weight="600" width="100%" css-class="aa-btn">{{ phone_labels|join(' / ') }}</mj-button>
-            </mj-column>
-            <mj-column width="4%" padding="10px"></mj-column>
-            <mj-column width="42%">
-                <mj-button href="mailto:{{ email }}" padding="0px" border-radius="14px" background-color="#F39200" font-size="18px" font-weight="600" width="100%" css-class="aa-btn">{{ email_labels|join(' / ') }}</mj-button>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="transparent" padding="0px">
-            <mj-column>
-                <mj-spacer css-class="aa-gap" height="196px"></mj-spacer>
-            </mj-column>
-        </mj-section>
-        <mj-section text-align="center">
-            <mj-column vertical-align="bottom" padding="20px 20px 0px 0px">
-                {% if social|length > 0 %}
-                <mj-social mode="horizontal" icon-size="24px" padding="0px" inner-padding="0px 10px 0px 0px" align="left">
-                    {% for item in social %}
-                    {% set social_name = item.name in (social_share_networks|default([])) ? item.name ~ '-noshare' : item.name %}
-                    <mj-social-element name="{{ social_name }}" href="{{ item.url }}" background-color="transparent"></mj-social-element>
-                    {% endfor %}
-                </mj-social>
-                <mj-spacer height="14px"></mj-spacer>
-                {% endif %}
-                <mj-text align="left" padding="0px" font-size="14px" line-height="22px" color="#fff">© {{ date|date('Y') }} - {{ organization|default('Ad Noctem Collective') }}</mj-text>
-                <mj-spacer height="14px"></mj-spacer>
-            </mj-column>
-        </mj-section>
-    </mj-body>
+
+        {# Trusted translation catalog with explicitly escaped data, independent of Twig autoescape. #}
+        {% set vars = {
+          '%start%': '<strong style="white-space:nowrap;color:#FFFFFF;font-weight:600;">' ~ startDate|date(fmt)|e('html') ~ '</strong>',
+          '%end%': '<strong style="white-space:nowrap;color:#FFFFFF;font-weight:600;">' ~ endDate|date(fmt)|e('html') ~ '</strong>',
+          '%phone%': dial ? '<a href="tel:' ~ dial|e('html') ~ '" style="white-space:nowrap;color:#F39200;text-decoration:none;">' ~ phone|e('html') ~ '</a>' : '',
+          '%department%': team|e('html'),
+          '%email%': _self.mail(address),
+          '%deputy%': _self.mail(deputy),
+          '%firstname%': firstname|default('')|e('html'),
+          '%surname%': surname|default('')|e('html')
+        } %}
+      <mj-section padding="0px">
+        <mj-column padding="0px">
+          <mj-text mj-class="copy" color="#FFFFFF" font-size="21px" line-height="28px" font-weight="600" padding-bottom="20px">
+            <div lang="{{ tag|e('html') }}">{{ 'greeting'|trans(vars, 'autoresponder', lang)|raw }}</div>
+          </mj-text>
+          <mj-text mj-class="copy" padding-bottom="18px">
+            <div lang="{{ tag|e('html') }}">{{ period_key|trans(vars, 'autoresponder', lang)|raw }}</div>
+          </mj-text>
+          <mj-text mj-class="copy" padding-bottom="22px">
+            <div lang="{{ tag|e('html') }}">{{ body_key|trans(vars, 'autoresponder', lang)|raw }}</div>
+          </mj-text>
+          <mj-text mj-class="copy">
+            <div lang="{{ tag|e('html') }}">{{ 'regards'|trans(vars, 'autoresponder', lang)|raw }}{% if sender is not empty %}<br /><strong style="color:#FFFFFF;font-weight:600;">{{ sender|e('html') }}</strong>{% endif %}</div>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      {% if not loop.last %}
+      <mj-section padding="0px">
+        <mj-column padding="0px">
+          <mj-divider css-class="language-rule" border-color="#403327" border-width="1px" padding="30px 36px" />
+        </mj-column>
+      </mj-section>
+      {% endif %}
+      {% endfor %}
+
+      {% if primary_phone or primary_email %}
+      {% set action_width = primary_phone and primary_email ? '50%' : '100%' %}
+      <mj-section css-class="actions" padding="28px 30px 0px">
+        {% if primary_phone %}
+        <mj-column width="{{ action_width }}" padding="6px">
+          <mj-button href="tel:{{ primary_phone|e('html') }}">{{ _self.labels('phone_button', render_langs) }}</mj-button>
+        </mj-column>
+        {% endif %}
+        {% if primary_email %}
+        <mj-column width="{{ action_width }}" padding="6px">
+          <mj-button href="mailto:{{ primary_email|e('html') }}">{{ _self.labels('email_button', render_langs) }}</mj-button>
+        </mj-column>
+        {% endif %}
+      </mj-section>
+      {% endif %}
+    </mj-wrapper>
+
+    <mj-section padding="48px 20px 32px">
+      <mj-column padding="0px">
+        {% if social is not empty %}
+        <mj-social mode="horizontal" icon-size="24px" padding="0px" inner-padding="0px 7px" align="center">
+          {% for item in social %}
+          <mj-social-element name="{{ item.icon|e('html') }}" href="{{ item.url|e('html') }}" background-color="transparent" alt="{{ (item.name == 'linkedin' ? 'LinkedIn' : item.name|capitalize)|e('html') }}" />
+          {% endfor %}
+        </mj-social>
+        <mj-spacer height="16px" />
+        {% endif %}
+        <mj-text align="center" font-size="14px" line-height="20px" color="#A9A9B2">© {{ date|default('now')|date('Y') }} - {{ company|e('html') }}</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
 </mjml>

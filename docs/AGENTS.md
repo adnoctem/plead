@@ -69,7 +69,7 @@ same before building. `git-version` injects the git tag/commit into `src/Applica
   or an ordered list (`--language=de,en`, `template.language`, `watch.inbox.language`, per-entry `language`),
   everything normalizes through `LanguageSelection`, and the templates loop over `render_languages` and
   resolve per-language data values as `key[lang] ?? key.de ?? key`. The shipped MJML template shares one CTA
-  row and joins its button labels (`Anrufen / Call us`), so a bilingual message never duplicates buttons.
+  row and stacks its labels by language, so a bilingual message never duplicates buttons.
   A scalar `data.department` (the German AD export value) is mapped through the `template.departments` list
   to the selected language; unknown values pass through untouched. MJML output is
   auto-converted to HTML by `MjmlConverter` (the `mjml` CLI binary via symfony/process; `MJML_BINARY_PATH`
