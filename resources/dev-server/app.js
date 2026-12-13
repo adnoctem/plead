@@ -7,7 +7,7 @@
     lastState: null,
     firstLoad: true,
     loading: false,
-    renderTimer: null,
+    dirty: false,
     renderSeq: 0,
     customSocial: false,
     socialDefaults: [],
@@ -192,7 +192,7 @@
   function editSocial() {
     state.customSocial = true;
     $("reset-social").hidden = false;
-    scheduleRender();
+    markDirty();
   }
 
   function showSocialDefaults() {
@@ -293,85 +293,83 @@
     }
   }
 
-  async function render() {
-    const sequence = ++state.renderSeq;
-
-    try {
-      const body = params();
-      if (state.customSocial) {
-        const links = Array.from($("social-links").children, (row) => ({
-          name: row.querySelector("select").value,
-          url: row.querySelector("input").value.trim(),
-        })).filter((link) => link.url);
-        body.set("social", JSON.stringify(links));
-      }
-      const data = await getJson("/api/render", { method: "POST", body });
-      if (sequence !== state.renderSeq) {
-        return;
-      }
-
-      if (!data.ok) {
-        showError(data.error || "Render failed");
-        setStatus("Render failed");
-        return;
-      }
-
-      showError("");
-      state.lastState = data.state;
-
-      $("mjml").value = data.kind === "mjml" ? data.source : "";
-      $("html").value = data.html;
-      $("text").textContent = data.kind === "text" ? data.source : "";
-
-      if (data.kind === "mjml") {
-        $("preview").srcdoc = data.html;
-      } else {
-        $("preview").srcdoc =
-          '<!doctype html><html><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.55 ui-monospace,Consolas,monospace"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">' +
-          escapeHtml(data.source) +
-          "</pre></body></html>";
-      }
-
-      updateTabs(data.kind);
-      renderMeta(data);
-      setStatus(`Rendered ${new Date().toLocaleTimeString()}`);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : String(error));
-      setStatus("Render failed");
+  async function render(sequence) {
+    const body = params();
+    if (state.customSocial) {
+      const links = Array.from($("social-links").children, (row) => ({
+        name: row.querySelector("select").value,
+        url: row.querySelector("input").value.trim(),
+      })).filter((link) => link.url);
+      body.set("social", JSON.stringify(links));
     }
-  }
-
-  function scheduleRender() {
-    clearTimeout(state.renderTimer);
-    state.renderTimer = setTimeout(render, 250);
-  }
-
-  async function loadState() {
-    if (state.loading) {
+    const data = await getJson("/api/render", { method: "POST", body });
+    if (sequence !== state.renderSeq || state.dirty) {
       return;
     }
 
-    state.loading = true;
-    try {
-      const data = await getJson(`/api/state?${params().toString()}`);
-      state.watch = data.watch !== false;
-      populate(data, state.firstLoad);
+    if (!data.ok) {
+      showError(data.error || "Render failed");
+      setStatus("Render failed");
+      return;
+    }
 
+    showError("");
+    state.lastState = data.state;
+
+    $("mjml").value = data.kind === "mjml" ? data.source : "";
+    $("html").value = data.html;
+    $("text").textContent = data.kind === "text" ? data.source : "";
+
+    const preview =
+      data.kind === "mjml"
+        ? data.html
+        : '<!doctype html><html><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.55 ui-monospace,Consolas,monospace"><pre style="white-space:pre-wrap;overflow-wrap:anywhere">' +
+          escapeHtml(data.source) +
+          "</pre></body></html>";
+    if ($("preview").srcdoc !== preview) {
+      $("preview").srcdoc = preview;
+    }
+
+    updateTabs(data.kind);
+    renderMeta(data);
+    setStatus(`Rendered ${new Date().toLocaleTimeString()}`);
+  }
+
+  function markDirty() {
+    state.dirty = true;
+    setStatus("Changes ready to apply");
+  }
+
+  async function loadState(apply = false) {
+    if (!apply && (state.loading || state.dirty)) return;
+
+    const sequence = ++state.renderSeq;
+    state.loading = true;
+    state.dirty = false;
+    try {
+      const data = await getJson(`/api/state?${params()}`);
+      if (sequence !== state.renderSeq || state.dirty) return;
+      state.watch = data.watch !== false;
+      const first = state.firstLoad;
+      populate(data, first);
+      state.firstLoad = false;
       if (data.error) {
         showError(data.error);
+        setStatus("Check the sidebar settings");
+        return;
       }
 
-      if (state.firstLoad) {
-        state.firstLoad = false;
-        await render();
-      } else if (data.state && data.state !== state.lastState) {
-        await render();
+      if (first || apply || data.state !== state.lastState) {
+        state.lastState = data.state;
+        await render(sequence);
       }
     } catch (error) {
-      showError(error instanceof Error ? error.message : String(error));
-      setStatus("Server error");
+      if (sequence === state.renderSeq && !state.dirty) {
+        showError(error instanceof Error ? error.message : String(error));
+        setStatus("Preview failed");
+      }
     } finally {
-      state.loading = false;
+      if (sequence === state.renderSeq) state.loading = false;
     }
   }
 
@@ -399,9 +397,14 @@
       await navigator.clipboard.writeText(source);
       setStatus("MJML copied to clipboard");
     } catch {
+      showTab("mjml");
+      $("mjml").focus();
       $("mjml").select();
-      document.execCommand("copy");
-      setStatus("MJML copied to clipboard");
+      setStatus(
+        document.execCommand("copy")
+          ? "MJML copied to clipboard"
+          : "MJML selected. Use your browser’s Copy command.",
+      );
     }
   }
 
@@ -409,17 +412,15 @@
     button.addEventListener("click", () => showTab(button.dataset.tab));
   });
 
-  for (const id of controlIds) {
-    $(id).addEventListener("change", scheduleRender);
-  }
-  $("language").addEventListener("change", scheduleRender);
-  $("deputy").addEventListener("input", scheduleRender);
-  $("start").addEventListener("change", scheduleRender);
-  $("end").addEventListener("change", scheduleRender);
+  $("settings").addEventListener("input", markDirty);
+  $("settings").addEventListener("change", markDirty);
+  $("settings").addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadState(true);
+  });
 
   $("deputy-enabled").addEventListener("change", () => {
     $("deputy").disabled = !$("deputy-enabled").checked;
-    scheduleRender();
   });
 
   $("add-social").addEventListener("click", () => {
@@ -429,18 +430,16 @@
     );
     const name =
       state.socialNetworks.find((network) => !used.includes(network)) || "web";
-    addSocialRow(name, "").focus();
+    addSocialRow(name, "https://example.org").focus();
     editSocial();
   });
   $("social-links").addEventListener("input", editSocial);
   $("reset-social").addEventListener("click", () => {
     showSocialDefaults();
     $("add-social").focus();
-    scheduleRender();
+    markDirty();
   });
 
-  $("inclusive").addEventListener("change", scheduleRender);
-  $("reload").addEventListener("click", render);
   $("open-html").addEventListener("click", openHtml);
   $("copy-mjml").addEventListener("click", copyMjml);
 

@@ -16,87 +16,90 @@
 
     <main>
       <aside>
-        <label
-          >Template
-          <select id="template"></select>
-        </label>
-
-        <label
-          >Data file
-          <select id="data"></select>
-        </label>
-
-        <div class="language-picker">
-          <span>Languages</span>
-          <div id="language" class="checks"></div>
-        </div>
-
-        <div class="row">
+        <form id="settings">
           <label
-            >Start
-            <input type="date" id="start" />
+            >Template
+            <select id="template"></select>
           </label>
+
           <label
-            >End
-            <input type="date" id="end" />
+            >Data file
+            <select id="data"></select>
           </label>
-        </div>
 
-        <label class="check">
-          <input type="checkbox" id="inclusive" /> End date is inclusive
-        </label>
-
-        <label class="check">
-          <input type="checkbox" id="deputy-enabled" /> Deputy / forwarding mode
-        </label>
-
-        <label
-          >Deputy email
-          <input
-            type="email"
-            id="deputy"
-            placeholder="deputy@example.com"
-            disabled
-          />
-        </label>
-
-        <label
-          >Logo URL
-          <input type="url" id="logo" placeholder="optional override" />
-        </label>
-
-        <fieldset class="social-editor">
-          <legend>Social links</legend>
-          <div id="social-links"></div>
-          <div class="social-controls">
-            <button type="button" id="add-social" disabled>Add link</button>
-            <button type="button" id="reset-social" hidden>
-              Restore defaults
-            </button>
+          <div class="language-picker">
+            <span>Languages</span>
+            <div id="language" class="checks"></div>
           </div>
-          <template id="social-row">
-            <div class="social-row">
-              <label
-                >Link type<select
-                ></select
-              ></label>
-              <button type="button" class="remove-social">Remove</button>
-              <label class="social-url"
-                >URL<input type="url" placeholder="https://…"
-              /></label>
-            </div>
-          </template>
-        </fieldset>
 
-        <div class="actions">
-          <button id="reload" type="button">Render now</button>
-          <button id="open-html" type="button">Open HTML</button>
-          <button id="copy-mjml" type="button">Copy MJML</button>
-        </div>
+          <div class="row">
+            <label
+              >Start
+              <input type="date" id="start" />
+            </label>
+            <label
+              >End
+              <input type="date" id="end" />
+            </label>
+          </div>
+
+          <label class="check">
+            <input type="checkbox" id="inclusive" /> End date is inclusive
+          </label>
+
+          <label class="check">
+            <input type="checkbox" id="deputy-enabled" /> Deputy / forwarding
+            mode
+          </label>
+
+          <label
+            >Deputy email
+            <input
+              type="email"
+              id="deputy"
+              placeholder="deputy@example.com"
+              disabled
+            />
+          </label>
+
+          <label
+            >Logo URL
+            <input type="url" id="logo" placeholder="optional override" />
+          </label>
+
+          <fieldset class="social-editor">
+            <legend>Social links</legend>
+            <div id="social-links"></div>
+            <div class="social-controls">
+              <button type="button" id="add-social" disabled>Add link</button>
+              <button type="button" id="reset-social" hidden>
+                Restore defaults
+              </button>
+            </div>
+            <template id="social-row">
+              <div class="social-row">
+                <label
+                  >Link type<select
+                  ></select
+                ></label>
+                <button type="button" class="remove-social">Remove</button>
+                <label class="social-url"
+                  >URL<input type="url" placeholder="https://…"
+                /></label>
+              </div>
+            </template>
+          </fieldset>
+
+          <div class="actions">
+            <button id="reload" type="submit">Apply changes</button>
+            <button id="open-html" type="button">Open HTML</button>
+            <button id="copy-mjml" type="button">Copy MJML</button>
+          </div>
+        </form>
 
         <p class="hint">
-          Edit the template, translations or data file in your editor; the
-          preview refreshes automatically. Use
+          Choose Apply changes when your sidebar edits are ready. Saved
+          template, translation and data files refresh automatically. Use
           <a href="https://mjml.io/try-it-live" target="_blank" rel="noreferrer"
             >MJML try-it-live</a
           >
